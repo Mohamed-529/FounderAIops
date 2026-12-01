@@ -7,7 +7,7 @@ raw HTML deterministically first so every technical observation is 100% factual.
 from __future__ import annotations
 
 import re
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -143,7 +143,7 @@ def extract_technical_signals(raw_html: str, page_url: str) -> TechnicalSignals:
         href_low = href.lower()
 
         if href_low.startswith("tel:"):
-            cleaned = href[4:].strip()
+            cleaned = unquote(href[4:]).strip()
             if cleaned:
                 tel_links.append(f"tel:{cleaned}")
             continue
