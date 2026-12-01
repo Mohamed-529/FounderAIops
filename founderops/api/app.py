@@ -6,6 +6,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from founderops import __version__
@@ -20,6 +21,7 @@ from founderops.models import (
     MissionCreateRequest,
     MissionRun,
 )
+from founderops.pipeline.exporter import render_mission_markdown
 from founderops.pipeline.orchestrator import MissionOrchestrator
 from founderops.pipeline.qualifier import qualify_lead_deterministic, summarize_run_patterns
 from founderops.pipeline.verifier import build_deterministic_html_observations
@@ -69,7 +71,7 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cfg.cors_origins_list,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -77,11 +79,20 @@ def create_app(
 
     @app.get("/health", tags=["system"])
     async def health() -> dict:
+        storage_status = "connected"
+        try:
+            ok = await repository.ping()
+            if not ok:
+                storage_status = "degraded"
+        except Exception:
+            storage_status = "degraded"
+
         return {
-            "status": "ok",
+            "status": "ok" if storage_status == "connected" else "degraded",
             "service": "founderops-ai",
             "version": __version__,
             "storage_backend": repository.backend_name,
+            "storage_status": storage_status,
             "providers": {
                 "gemini_configured": bool(cfg.gemini_api_key.strip()),
                 "tavily_configured": bool(cfg.tavily_api_key.strip()),
@@ -184,6 +195,34 @@ def create_app(
             "telemetry": mission.telemetry,
             "warnings": mission.warnings,
         }
+
+    @app.get("/api/v1/missions/{mission_id}/export/markdown", tags=["export"])
+    async def export_mission_markdown(mission_id: str) -> PlainTextResponse:
+        """Download a founder-ready Markdown Decision Brief with full provenance and outreach drafts."""
+        mission = await repository.get(mission_id)
+        if not mission:
+            raise HTTPException(status_code=404, detail=f"Mission '{mission_id}' not found.")
+        md = render_mission_markdown(mission)
+        return PlainTextResponse(
+            content=md,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="founderops-brief-{mission.mission_id}.md"'
+            },
+        )
+
+    @app.get("/api/v1/missions/{mission_id}/export/json", tags=["export"])
+    async def export_mission_json(mission_id: str) -> JSONResponse:
+        """Download the complete machine-readable provenance JSON for a mission run."""
+        mission = await repository.get(mission_id)
+        if not mission:
+            raise HTTPException(status_code=404, detail=f"Mission '{mission_id}' not found.")
+        return JSONResponse(
+            content=mission.model_dump(mode="json"),
+            headers={
+                "Content-Disposition": f'attachment; filename="founderops-provenance-{mission.mission_id}.json"'
+            },
+        )
 
     @app.delete("/api/v1/missions/{mission_id}", tags=["missions"])
     async def delete_mission(mission_id: str) -> dict:

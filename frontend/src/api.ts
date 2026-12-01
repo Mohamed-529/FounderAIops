@@ -80,4 +80,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  exportMarkdownUrl: (id: string) => `${BASE}/api/v1/missions/${id}/export/markdown`,
+  exportJsonUrl: (id: string) => `${BASE}/api/v1/missions/${id}/export/json`,
 };

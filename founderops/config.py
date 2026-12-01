@@ -24,6 +24,16 @@ class Settings(BaseSettings):
     mongodb_db_name: str = "founderops_ai"
     local_data_dir: str = "data"
 
+    # API / CORS
+    cors_allowed_origins: str = "*"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        raw = self.cors_allowed_origins.strip()
+        if not raw or raw == "*":
+            return ["*"]
+        return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
     # Strict bounded research budget (Precision Over Scale)
     max_search_queries: int = 6
     max_results_per_query: int = 6

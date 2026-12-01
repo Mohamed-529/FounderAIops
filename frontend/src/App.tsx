@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Building2,
   Database,
+  Download,
+  FileText,
   Hand,
   Loader2,
   Mail,
@@ -533,72 +535,95 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Focused Workspace Sub-Navigation Tabs (Eliminates 5,500px Scroll Clutter) */}
+                  {/* Focused Workspace Sub-Navigation Tabs + Export Actions */}
                   {(activeMission.checkpoint || activeMission.leads.length > 0 || activeMission.audit_report) && (
-                    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2">
-                      {(
-                        [
-                          {
-                            id: "checkpoint",
-                            label: "Decision Checkpoint",
-                            icon: Hand,
-                            badge:
-                              activeMission.status === "AWAITING_FOUNDER_DECISION" ? "Action" : null,
-                            disabled: !activeMission.checkpoint,
-                          },
-                          {
-                            id: "leads",
-                            label: `Evidence & Leads (${activeMission.leads.length})`,
-                            icon: Building2,
-                            badge: null,
-                            disabled: false,
-                          },
-                          {
-                            id: "drafts",
-                            label: `Outreach Drafts (${activeMission.outreach_drafts.length})`,
-                            icon: Mail,
-                            badge: null,
-                            disabled: activeMission.status !== "COMPLETED",
-                          },
-                          {
-                            id: "audit",
-                            label: "Audit & Accuracy",
-                            icon: ShieldCheck,
-                            badge: activeMission.audit_report ? "5/5" : null,
-                            disabled: !activeMission.audit_report,
-                          },
-                        ] as const
-                      ).map((item) => {
-                        const Icon = item.icon;
-                        const isActive = missionTab === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            disabled={item.disabled}
-                            onClick={() => setMissionTab(item.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                              isActive
-                                ? "bg-slate-900 text-white shadow-xs"
-                                : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 hover:text-slate-900"
-                            }`}
-                          >
-                            <Icon className="h-3.5 w-3.5" />
-                            <span>{item.label}</span>
-                            {item.badge && (
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                  isActive
-                                    ? "bg-indigo-500 text-white"
-                                    : "bg-indigo-50 text-indigo-700"
-                                }`}
-                              >
-                                {item.badge}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(
+                          [
+                            {
+                              id: "checkpoint",
+                              label: "Decision Checkpoint",
+                              icon: Hand,
+                              badge:
+                                activeMission.status === "AWAITING_FOUNDER_DECISION" ? "Action" : null,
+                              disabled: !activeMission.checkpoint,
+                            },
+                            {
+                              id: "leads",
+                              label: `Evidence & Leads (${activeMission.leads.length})`,
+                              icon: Building2,
+                              badge: null,
+                              disabled: false,
+                            },
+                            {
+                              id: "drafts",
+                              label: `Outreach Drafts (${activeMission.outreach_drafts.length})`,
+                              icon: Mail,
+                              badge: null,
+                              disabled: activeMission.status !== "COMPLETED",
+                            },
+                            {
+                              id: "audit",
+                              label: "Audit & Accuracy",
+                              icon: ShieldCheck,
+                              badge: activeMission.audit_report ? "5/5" : null,
+                              disabled: !activeMission.audit_report,
+                            },
+                          ] as const
+                        ).map((item) => {
+                          const Icon = item.icon;
+                          const isActive = missionTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              disabled={item.disabled}
+                              onClick={() => setMissionTab(item.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                                isActive
+                                  ? "bg-slate-900 text-white shadow-xs"
+                                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 hover:text-slate-900"
+                              }`}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              <span>{item.label}</span>
+                              {item.badge && (
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                    isActive
+                                      ? "bg-indigo-500 text-white"
+                                      : "bg-indigo-50 text-indigo-700"
+                                  }`}
+                                >
+                                  {item.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={api.exportMarkdownUrl(activeMission.mission_id)}
+                          download
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                          title="Download founder-ready Markdown Decision Brief"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          Brief (.md)
+                        </a>
+                        <a
+                          href={api.exportJsonUrl(activeMission.mission_id)}
+                          download
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                          title="Download full machine-readable provenance JSON"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Provenance (.json)
+                        </a>
+                      </div>
                     </div>
                   )}
 

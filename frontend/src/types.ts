@@ -15,6 +15,7 @@ export interface HealthResponse {
   service: string;
   version: string;
   storage_backend: string;
+  storage_status?: "connected" | "degraded";
   providers: {
     gemini_configured: boolean;
     tavily_configured: boolean;

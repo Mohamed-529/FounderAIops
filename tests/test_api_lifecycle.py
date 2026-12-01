@@ -288,6 +288,7 @@ def _run_lifecycle_assertions(tmp_path: Path):
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["storage_backend"] == "local_json"
+    assert health.json()["storage_status"] == "connected"
 
     # 2. Create mission
     create_res = client.post(
@@ -363,3 +364,16 @@ def _run_lifecycle_assertions(tmp_path: Path):
     assert audit["total_invalid_evidence_flagged"] == 1
     assert audit["measured_token_usage"]["measured"] is True
     assert audit["measured_token_usage"]["total_tokens"] > 0
+
+    # 7. Verify Phase 3 Markdown & JSON Provenance Export endpoints
+    md_res = client.get(f"/api/v1/missions/{mission_id}/export/markdown")
+    assert md_res.status_code == 200
+    assert "text/markdown" in md_res.headers["content-type"]
+    assert "Adyar Multi-Specialty Clinic" in md_res.text
+    assert "DRAFT ONLY" in md_res.text
+    assert "No Fake Entities:** PASS" in md_res.text
+
+    json_res = client.get(f"/api/v1/missions/{mission_id}/export/json")
+    assert json_res.status_code == 200
+    assert json_res.json()["mission_id"] == mission_id
+    assert len(json_res.json()["outreach_drafts"]) == 1

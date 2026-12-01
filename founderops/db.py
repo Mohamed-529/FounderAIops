@@ -13,6 +13,7 @@ from founderops.models import MissionRun, utc_now_iso
 class MissionRepository(Protocol):
     backend_name: str
 
+    async def ping(self) -> bool: ...
     async def save(self, mission: MissionRun) -> MissionRun: ...
     async def get(self, mission_id: str) -> Optional[MissionRun]: ...
     async def list_all(self, limit: int = 25) -> list[MissionRun]: ...
@@ -94,6 +95,9 @@ class LocalJsonMissionRepository:
         tmp = self._path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(self._path)
+
+    async def ping(self) -> bool:
+        return self._path.parent.exists()
 
     async def save(self, mission: MissionRun) -> MissionRun:
         mission.updated_at = utc_now_iso()
