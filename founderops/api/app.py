@@ -11,12 +11,18 @@ from pydantic import BaseModel
 from founderops import __version__
 from founderops.config import Settings, get_settings
 from founderops.db import MissionRepository, create_repository
+from founderops.discovery.fetcher import BoundedPageFetcher
+from founderops.discovery.html_signals import merge_technical_signals
+from founderops.discovery.search import LiveSearchService
 from founderops.models import (
     FounderDecisionRequest,
+    LeadEvaluation,
     MissionCreateRequest,
     MissionRun,
 )
 from founderops.pipeline.orchestrator import MissionOrchestrator
+from founderops.pipeline.qualifier import qualify_lead_deterministic, summarize_run_patterns
+from founderops.pipeline.verifier import build_deterministic_html_observations
 
 
 class MissionSummary(BaseModel):
@@ -27,6 +33,13 @@ class MissionSummary(BaseModel):
     updated_at: str
     leads_count: int
     drafts_count: int
+
+
+class LiveProbeRequest(BaseModel):
+    queries: list[str]
+    max_businesses: int = 5
+    max_total_fetches: int = 10
+    max_pages_per_domain: int = 2
 
 
 def create_app(
@@ -178,6 +191,59 @@ def create_app(
         if not deleted:
             raise HTTPException(status_code=404, detail=f"Mission '{mission_id}' not found.")
         return {"deleted": True, "mission_id": mission_id}
+
+    @app.post("/api/v1/discovery/probe", tags=["discovery"])
+    async def run_deterministic_live_probe(payload: LiveProbeRequest) -> dict:
+        """Pure deterministic live HTML discovery (no LLM required; zero mock data)."""
+        queries = [q.strip() for q in payload.queries if q.strip()][: cfg.max_search_queries]
+        if not queries:
+            raise HTTPException(status_code=400, detail="Provide at least one non-empty search query.")
+
+        search_svc = LiveSearchService(cfg)
+        fetcher = BoundedPageFetcher(cfg)
+
+        real_cands, rejected_cands, s_warns = await search_svc.search_queries(
+            queries=queries,
+            max_results_per_query=cfg.max_results_per_query,
+        )
+        pages, f_warns = await fetcher.fetch_domain_pages(
+            candidates=real_cands,
+            max_businesses=max(1, min(payload.max_businesses, cfg.max_target_businesses)),
+            max_total_fetches=max(2, min(payload.max_total_fetches, cfg.max_total_page_fetches)),
+            max_pages_per_domain=max(1, min(payload.max_pages_per_domain, 3)),
+        )
+
+        by_domain: dict[str, list] = {}
+        for p in pages:
+            by_domain.setdefault(p.domain, []).append(p)
+
+        leads: list[LeadEvaluation] = []
+        for domain, domain_pages in by_domain.items():
+            primary = domain_pages[0]
+            name = (primary.title.split("|")[0].split("-")[0].strip() if primary.title else "") or domain
+            merged = merge_technical_signals([p.technical_signals for p in domain_pages])
+            obs = build_deterministic_html_observations(domain_pages)
+            lead = LeadEvaluation(
+                business_name=name,
+                domain=domain,
+                primary_url=primary.final_url,
+                pages_inspected=[p.final_url for p in domain_pages],
+                technical_signals=merged,
+                verified_observations=obs,
+            )
+            leads.append(qualify_lead_deterministic(lead))
+
+        patterns = summarize_run_patterns(leads)
+        return {
+            "mode": "deterministic_live_probe",
+            "queries": queries,
+            "real_candidates_count": len(real_cands),
+            "rejected_non_business_candidates": rejected_cands,
+            "pages_fetched": len(pages),
+            "observed_patterns": patterns,
+            "leads": leads,
+            "warnings": s_warns + f_warns,
+        }
 
     return app
 

@@ -56,6 +56,17 @@ AGGREGATOR_DOMAINS: set[str] = {
     "lazoi.com",
     "medindia.net",
     "nhp.gov.in",
+    "myupchar.com",
+    "skedoc.com",
+    "docindia.org",
+    "bajajfinservhealth.in",
+    "kivihealth.com",
+    "healthfrog.in",
+    "mfine.co",
+    "doctoriduniya.com",
+    "medsurgeindia.com",
+    "lyfboat.com",
+    "bookmerilab.com",
 }
 
 SOCIAL_OR_GENERIC_DOMAINS: set[str] = {

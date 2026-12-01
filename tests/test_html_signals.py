@@ -11,6 +11,11 @@ def test_classifier_separates_aggregators_and_listicles_from_real_businesses():
     cls2, _ = classify_candidate("https://www.justdial.com/Chennai/Multi-Specialty-Clinics")
     assert cls2 == DomainClassification.AGGREGATOR_OR_DIRECTORY
 
+    cls_myupchar, _ = classify_candidate(
+        "https://www.myupchar.com/en/hospitals/chennai/omandurar-hospital-chennai-9412"
+    )
+    assert cls_myupchar == DomainClassification.AGGREGATOR_OR_DIRECTORY
+
     cls3, _ = classify_candidate(
         "https://chennaiblog.in/top-10-clinics-in-chennai",
         title="Top 10 Clinics in Chennai 2026",
