@@ -3,5 +3,8 @@ venv/
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.pytest_tmp/
 founderops_feasibility_report.json
+data/
 *.log
