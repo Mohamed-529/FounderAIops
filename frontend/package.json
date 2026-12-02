@@ -9,9 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "animejs": "^5.0.0",
+    "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",
+    "motion": "^14.14.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

@@ -1,12 +1,15 @@
 import { CheckCircle2, Clock, Cpu, ShieldCheck, XCircle } from "lucide-react";
-import type { AuditReport, StageTelemetry } from "../types";
+import type { AuditReport, LeadEvaluation, StageTelemetry } from "../types";
+import { AnimatedNumber } from "./ui/MotionPrimitives";
+import { LeadSignalChart, StageLatencyChart, TokenUsageChart } from "./ui/BklitCharts";
 
 interface Props {
   audit: AuditReport;
   telemetry: StageTelemetry[];
+  leads?: LeadEvaluation[];
 }
 
-export function AuditPanel({ audit, telemetry }: Props) {
+export function AuditPanel({ audit, telemetry, leads = [] }: Props) {
   const c = audit.accuracy_contract;
   const contracts = [
     { title: "No Fake Entities", desc: "Real public sites only", ok: c.no_fake_entities },
@@ -27,7 +30,7 @@ export function AuditPanel({ audit, telemetry }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
@@ -35,7 +38,7 @@ export function AuditPanel({ audit, telemetry }: Props) {
               Stage 7: Audit &amp; 5-Point Output Accuracy Contract
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 tabular-nums">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 tabular-nums">
             <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-medium">
               <Clock className="h-3.5 w-3.5 text-slate-500" />
               {(audit.total_latency_ms / 1000).toFixed(1)}s total
@@ -78,7 +81,7 @@ export function AuditPanel({ audit, telemetry }: Props) {
           ))}
         </div>
 
-        {/* Baseline-Aligned KPI Grid */}
+        {/* Baseline-Aligned Animated KPI Grid */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {metrics.map((m) => (
             <div
@@ -88,17 +91,28 @@ export function AuditPanel({ audit, telemetry }: Props) {
               <div className="text-[10px] font-semibold leading-tight tracking-wider text-slate-500 uppercase">
                 {m.label}
               </div>
-              <div className="mt-2 text-xl font-bold text-slate-900 tabular-nums">{m.value}</div>
+              <div className="mt-2 text-xl font-bold text-slate-900">
+                <AnimatedNumber value={m.value} />
+              </div>
             </div>
           ))}
         </div>
       </div>
 
+      {/* Bklit Interactive Charts Grid */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <StageLatencyChart telemetry={telemetry} />
+        <div className="space-y-4">
+          <LeadSignalChart leads={leads} audit={audit} />
+          <TokenUsageChart audit={audit} />
+        </div>
+      </div>
+
       {/* Stage Telemetry Table */}
       {telemetry.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
           <h3 className="mb-3 text-xs font-bold tracking-wider text-slate-500 uppercase">
-            Per-Stage Execution Telemetry
+            Per-Stage Execution Telemetry Log
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
