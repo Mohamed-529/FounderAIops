@@ -74,6 +74,49 @@ AGGREGATOR_DOMAINS: set[str] = {
     "medsurgeindia.com",
     "lyfboat.com",
     "bookmerilab.com",
+    # Food, retail & dining aggregators
+    "swiggy.com",
+    "zomato.com",
+    "magicpin.in",
+    "eazydiner.com",
+    "dineout.co.in",
+    # Education & college directories
+    "collegedunia.com",
+    "shiksha.com",
+    "careers360.com",
+    "collegedekho.com",
+    "getmyuni.com",
+    "targetstudy.com",
+    "zollege.in",
+    # Coworking & real-estate aggregators
+    "myhq.in",
+    "cofynd.com",
+    "qdesq.com",
+    "coworker.com",
+    "stylework.city",
+    "99acres.com",
+    "magicbricks.com",
+    "housing.com",
+    "nobroker.in",
+    "commonfloor.com",
+    "squareyards.com",
+    "makaan.com",
+    "proptiger.com",
+    # B2B supplier, exporter & company directories
+    "exportersindia.com",
+    "alibaba.com",
+    "globalsources.com",
+    "zaubacorp.com",
+    "tofler.in",
+    "dnb.com",
+    "tracxn.com",
+    # Salon & local service marketplaces
+    "urbancompany.com",
+    "fresha.com",
+    "booksy.com",
+    "wedmegood.com",
+    "weddingwire.in",
+    "bark.com",
 }
 
 SOCIAL_OR_GENERIC_DOMAINS: set[str] = {
@@ -155,6 +198,7 @@ def classify_candidate(
     url: str,
     title: str = "",
     snippet: str = "",
+    extra_blocked_domains: set[str] | list[str] | None = None,
 ) -> tuple[DomainClassification, str]:
     """Classify a candidate URL so directories, social profiles, and listicles never pass as real targets."""
     normalized = normalize_url(url)
@@ -162,7 +206,16 @@ def classify_candidate(
     if not normalized or not domain:
         return DomainClassification.SOCIAL_OR_GENERIC, "Invalid or empty URL/domain."
 
-    if _domain_matches(domain, AGGREGATOR_DOMAINS):
+    blocked_aggregators = AGGREGATOR_DOMAINS
+    if extra_blocked_domains:
+        extras = {
+            d.strip().lower().removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0]
+            for d in extra_blocked_domains
+            if d and d.strip()
+        }
+        blocked_aggregators = AGGREGATOR_DOMAINS | extras
+
+    if _domain_matches(domain, blocked_aggregators):
         return (
             DomainClassification.AGGREGATOR_OR_DIRECTORY,
             f"Domain '{domain}' is a known directory, aggregator, or job portal.",

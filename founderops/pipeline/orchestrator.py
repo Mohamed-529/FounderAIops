@@ -133,6 +133,7 @@ class MissionOrchestrator:
                 search_provider=self._search,
                 page_fetcher=self._fetcher,
                 max_results_per_query=self._settings.max_results_per_query,
+                extra_directory_domains=spec.extra_directory_domains,
             )
             mission.search_candidates = real_cands
             mission.rejected_candidates = rejected_cands

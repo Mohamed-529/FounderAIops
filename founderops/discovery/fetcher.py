@@ -31,6 +31,8 @@ class PageFetcher(Protocol):
         max_businesses: int,
         max_total_fetches: int,
         max_pages_per_domain: int,
+        target_subpages: list[str] | None = None,
+        extra_directory_domains: list[str] | None = None,
     ) -> tuple[list[FetchedPage], list[str]]: ...
 
 
@@ -45,6 +47,8 @@ class BoundedPageFetcher:
         client: httpx.AsyncClient,
         url: str,
         page_role: str,
+        target_subpages: list[str] | None = None,
+        extra_directory_domains: list[str] | None = None,
     ) -> tuple[Optional[FetchedPage], Optional[str]]:
         try:
             response = await client.get(url)
@@ -57,13 +61,16 @@ class BoundedPageFetcher:
             final_domain = extract_domain(final_url)
 
             # Guard against redirect into an aggregator/social platform
-            cls, reason = classify_candidate(final_url)
+            cls, reason = classify_candidate(
+                final_url,
+                extra_blocked_domains=extra_directory_domains,
+            )
             if cls != DomainClassification.REAL_BUSINESS:
                 return None, f"Skipped redirected non-business destination {final_url}: {reason}"
 
             raw_html = response.text
             # CRITICAL ACCURACY UPGRADE: extract raw HTML signals BEFORE stripping tags!
-            signals = extract_technical_signals(raw_html, final_url)
+            signals = extract_technical_signals(raw_html, final_url, target_subpages=target_subpages)
             title, text = clean_visible_text(raw_html, self._settings.max_page_chars)
             if not text and not signals.deterministic_facts:
                 return None, f"Empty page content and no HTML signals at {final_url}"
@@ -90,6 +97,8 @@ class BoundedPageFetcher:
         max_businesses: int,
         max_total_fetches: int,
         max_pages_per_domain: int = 2,
+        target_subpages: list[str] | None = None,
+        extra_directory_domains: list[str] | None = None,
     ) -> tuple[list[FetchedPage], list[str]]:
         pages: list[FetchedPage] = []
         warnings: list[str] = []
@@ -116,7 +125,11 @@ class BoundedPageFetcher:
                 total_attempts += 1
                 fetched_urls.add(candidate.normalized_url)
                 primary_page, warn = await self._fetch_single(
-                    client, candidate.normalized_url, page_role="homepage"
+                    client,
+                    candidate.normalized_url,
+                    page_role="homepage",
+                    target_subpages=target_subpages,
+                    extra_directory_domains=extra_directory_domains,
                 )
                 if warn:
                     warnings.append(warn)
@@ -128,7 +141,7 @@ class BoundedPageFetcher:
                 inspected_domains.append(primary_page.domain)
                 domain_pages_count = 1
 
-                # Bounded same-domain 2-page inspection: inspect /appointment, /book, /careers, /contact
+                # Bounded same-domain 2-page inspection using mission-prioritized subpages
                 for sub_url in primary_page.technical_signals.high_signal_subpages:
                     if domain_pages_count >= per_domain_cap or total_attempts >= hard_fetch_cap:
                         break
@@ -141,7 +154,11 @@ class BoundedPageFetcher:
                     total_attempts += 1
                     fetched_urls.add(norm_sub)
                     sub_page, sub_warn = await self._fetch_single(
-                        client, norm_sub, page_role="subpage"
+                        client,
+                        norm_sub,
+                        page_role="subpage",
+                        target_subpages=target_subpages,
+                        extra_directory_domains=extra_directory_domains,
                     )
                     if sub_warn:
                         warnings.append(sub_warn)

@@ -42,6 +42,12 @@ class PriorityTier(str, Enum):
     DO_NOT_PURSUE = "DO_NOT_PURSUE"
 
 
+class OfferCategory(str, Enum):
+    BOOKING_AUTOMATION = "BOOKING_AUTOMATION"
+    WEBSITE_OR_DIGITAL_UPGRADE = "WEBSITE_OR_DIGITAL_UPGRADE"
+    NON_SOFTWARE_B2B_OR_OPS = "NON_SOFTWARE_B2B_OR_OPS"
+
+
 # ---------------------------------------------------------------------------
 # Stage 1 & Stage 2: Mission Spec & Research Plan
 # ---------------------------------------------------------------------------
@@ -58,11 +64,16 @@ class MissionCreateRequest(BaseModel):
 
 class MissionSpec(BaseModel):
     product_offer: str
+    offer_category: OfferCategory = OfferCategory.BOOKING_AUTOMATION
     target_business_type: str
     geography: str
     target_count: int = Field(default=6, ge=1, le=8)
     ideal_signals: list[str] = Field(default_factory=list)
     disqualification_signals: list[str] = Field(default_factory=list)
+    target_subpages: list[str] = Field(
+        default_factory=lambda: ["/contact", "/about", "/services", "/careers"]
+    )
+    extra_directory_domains: list[str] = Field(default_factory=list)
     outreach_goal: str = "Start a respectful, evidence-grounded first conversation (draft-only)."
 
 
@@ -103,6 +114,8 @@ class TechnicalSignals(BaseModel):
     booking_forms_detected: bool = False
     booking_form_actions: list[str] = Field(default_factory=list)
     has_online_booking: bool = False
+    has_contact_or_inquiry_form: bool = False
+    has_ecommerce_or_portal: bool = False
     tel_links: list[str] = Field(default_factory=list)
     mailto_links: list[str] = Field(default_factory=list)
     phone_only_booking_signal: bool = False

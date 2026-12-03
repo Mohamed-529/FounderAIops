@@ -14,6 +14,7 @@ class SearchProvider(Protocol):
         self,
         queries: list[str],
         max_results_per_query: int,
+        extra_directory_domains: list[str] | None = None,
     ) -> tuple[list[SearchCandidate], list[SearchCandidate], list[str]]: ...
 
 
@@ -69,6 +70,7 @@ class LiveSearchService:
         self,
         queries: list[str],
         max_results_per_query: int | None = None,
+        extra_directory_domains: list[str] | None = None,
     ) -> tuple[list[SearchCandidate], list[SearchCandidate], list[str]]:
         limit = max_results_per_query or self._settings.max_results_per_query
         bounded_queries = queries[: self._settings.max_search_queries]
@@ -111,6 +113,7 @@ class LiveSearchService:
                     url=norm,
                     title=item.get("title", ""),
                     snippet=item.get("snippet", ""),
+                    extra_blocked_domains=extra_directory_domains,
                 )
                 candidate = SearchCandidate(
                     title=item.get("title", ""),
