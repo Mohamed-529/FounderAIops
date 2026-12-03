@@ -5,12 +5,16 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   ExternalLink,
+  FileCheck2,
   Globe,
   HelpCircle,
+  Mail,
   MessageSquare,
   Phone,
   ShieldAlert,
+  ShoppingBag,
   XOctagon,
 } from "lucide-react";
 import {
@@ -18,14 +22,28 @@ import {
   formatQualificationStatus,
   formatVerificationSource,
 } from "../lib/labels";
-import type { LeadEvaluation } from "../types";
+import type { LeadEvaluation, OfferCategory } from "../types";
 
 interface Props {
   lead: LeadEvaluation;
+  offerCategory?: OfferCategory;
   defaultExpanded?: boolean;
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: (leadId: string) => void;
+}
+
+function detectVerifiedSubpageBadge(pages: string[]): string | null {
+  const joined = pages.slice(1).join(" ").toLowerCase() || pages.join(" ").toLowerCase();
+  if (joined.includes("placement")) return "Placement Page Verified";
+  if (joined.includes("export")) return "Export Page Verified";
+  if (joined.includes("facilit")) return "Facilities Page Verified";
+  if (joined.includes("product") || joined.includes("catalog")) return "Products Page Verified";
+  if (joined.includes("career") || joined.includes("hiring")) return "Careers Page Verified";
+  if (joined.includes("department") || joined.includes("academic")) return "Departments Page Verified";
+  if (joined.includes("service") || joined.includes("amenit")) return "Services Page Verified";
+  if (joined.includes("contact") || joined.includes("enquir")) return "Contact Page Verified";
+  return null;
 }
 
 function formatCompactUrl(url: string): string {
@@ -42,6 +60,7 @@ function formatCompactUrl(url: string): string {
 
 export function LeadCard({
   lead,
+  offerCategory = "NON_SOFTWARE_B2B_OR_OPS",
   defaultExpanded = false,
   selectable,
   selected,
@@ -49,6 +68,7 @@ export function LeadCard({
 }: Props) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const sig = lead.technical_signals;
+  const subpageBadge = detectVerifiedSubpageBadge(lead.pages_inspected);
 
   const statusBadge =
     lead.qualification_status === "QUALIFIED"
@@ -146,35 +166,114 @@ export function LeadCard({
           </button>
         </div>
 
-        {/* Human-Friendly Website Capability Badges */}
+        {/* Context-Aware Website & B2B Reachability Badges */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-              sig.has_whatsapp_widget
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-slate-200 bg-slate-50 text-slate-600"
-            }`}
-          >
-            <MessageSquare className="h-3 w-3 shrink-0" />
-            WhatsApp Chat: {sig.has_whatsapp_widget ? "Active" : "Not Found"}
-          </span>
+          {offerCategory === "BOOKING_AUTOMATION" ? (
+            <>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  sig.has_whatsapp_widget
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                }`}
+              >
+                <MessageSquare className="h-3 w-3 shrink-0" />
+                WhatsApp Chat: {sig.has_whatsapp_widget ? "Active" : "Not Found"}
+              </span>
 
-          <span
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-              sig.has_online_booking
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-slate-200 bg-slate-50 text-slate-600"
-            }`}
-          >
-            <CalendarCheck className="h-3 w-3 shrink-0" />
-            Online Booking: {sig.has_online_booking ? "Active" : "Not Found"}
-          </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  sig.has_online_booking
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                }`}
+              >
+                <CalendarCheck className="h-3 w-3 shrink-0" />
+                Online Booking: {sig.has_online_booking ? "Active" : "Not Found"}
+              </span>
 
-          {sig.phone_only_booking_signal && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
-              <Phone className="h-3 w-3 shrink-0" />
-              Phone Booking Only ({phoneCount} {phoneCount === 1 ? "number" : "numbers"})
-            </span>
+              {sig.phone_only_booking_signal && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                  <Phone className="h-3 w-3 shrink-0" />
+                  Phone Booking Only ({phoneCount} {phoneCount === 1 ? "number" : "numbers"})
+                </span>
+              )}
+
+              {sig.mailto_links.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                  <Mail className="h-3 w-3 shrink-0" />
+                  Direct Email Found
+                </span>
+              )}
+            </>
+          ) : offerCategory === "WEBSITE_OR_DIGITAL_UPGRADE" ? (
+            <>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  sig.has_ecommerce_or_portal
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-800"
+                }`}
+              >
+                <ShoppingBag className="h-3 w-3 shrink-0" />
+                {sig.has_ecommerce_or_portal ? "Portal / Store Live" : "No Store / Portal"}
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                  sig.has_contact_or_inquiry_form
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-800"
+                }`}
+              >
+                <ClipboardCheck className="h-3 w-3 shrink-0" />
+                {sig.has_contact_or_inquiry_form ? "Inquiry Form Active" : "No Inquiry Form"}
+              </span>
+
+              {sig.mailto_links.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                  <Mail className="h-3 w-3 shrink-0" />
+                  Direct Email Found
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              {sig.mailto_links.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <Mail className="h-3 w-3 shrink-0" />
+                  Direct Email Found ({sig.mailto_links.length})
+                </span>
+              )}
+
+              {sig.has_contact_or_inquiry_form && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <ClipboardCheck className="h-3 w-3 shrink-0" />
+                  B2B Inquiry Form
+                </span>
+              )}
+
+              {sig.has_whatsapp_widget && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <MessageSquare className="h-3 w-3 shrink-0" />
+                  Active WhatsApp
+                </span>
+              )}
+
+              {phoneCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  <Phone className="h-3 w-3 shrink-0" />
+                  Phone Listed ({phoneCount} {phoneCount === 1 ? "number" : "numbers"})
+                </span>
+              )}
+
+              {subpageBadge && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                  <FileCheck2 className="h-3 w-3 shrink-0" />
+                  {subpageBadge}
+                </span>
+              )}
+            </>
           )}
 
           {sig.js_shell_suspected && (

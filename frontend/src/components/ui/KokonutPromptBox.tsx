@@ -19,19 +19,24 @@ interface Props {
 
 const PRESETS = [
   {
-    label: "Chennai Clinics",
+    label: "Tech / SaaS",
     prompt:
-      "I build custom AI booking and WhatsApp automation for multi-specialty clinics. Find 5 real clinics in Chennai that might be relevant prospects.",
+      "AI booking & WhatsApp automation for dental clinics in Chennai.",
   },
   {
-    label: "Bengaluru Dental",
+    label: "D2C / Food",
     prompt:
-      "I build automated WhatsApp appointment reminders and booking workflows for dental clinics. Find 5 real dental practices in Bengaluru.",
+      "Healthy millet snacks & lunch boxes for coworking spaces in Bengaluru.",
   },
   {
-    label: "Mumbai Physio",
+    label: "B2B Services",
     prompt:
-      "I build patient intake and online scheduling tools for physiotherapy centers. Find 5 real physiotherapy clinics in Mumbai.",
+      "Commercial deep-cleaning & pest control AMC for warehouses in Sriperumbudur.",
+  },
+  {
+    label: "Education",
+    prompt:
+      "Tally, Excel & spoken English workshops for arts & science colleges in Madurai.",
   },
 ];
 
@@ -82,7 +87,7 @@ export function KokonutPromptBox({
           onChange={(e) => onChange(e.target.value)}
           rows={compact ? 3 : 4}
           required
-          placeholder="Describe your product, ideal business type, and target city..."
+          placeholder="Describe what you offer, who needs it, and which city..."
           className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none"
         />
 

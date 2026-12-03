@@ -75,9 +75,9 @@ export function OverviewPage({
           </h1>
 
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
-            FounderOps researches 5–8 real business websites at a time, checks how they actually
-            handle bookings and customer inquiries, pauses for your positioning decision, and drafts
-            honest first-contact outreach anchored in clickable proof.
+            Built for every founder—tech or non-tech. FounderOps inspects 5–8 real business websites
+            at a time, verifies facts and direct reachability channels, pauses for your positioning
+            decision, and drafts honest outreach anchored in clickable proof.
           </p>
 
           {/* Personalized Founder Identity Bar (Live Interactive State) */}
@@ -98,7 +98,7 @@ export function OverviewPage({
                 type="text"
                 value={profile.productName}
                 onChange={(e) => onUpdateProfile({ ...profile, productName: e.target.value })}
-                placeholder="Your product (e.g., ClinicFlow AI)"
+                placeholder="Your company or product (e.g., GreenBox / FlowAI)"
                 aria-label="Product name"
                 className="w-full bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />

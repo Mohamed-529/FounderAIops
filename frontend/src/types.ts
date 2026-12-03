@@ -10,6 +10,11 @@ export type QualificationStatus = "QUALIFIED" | "DISQUALIFIED" | "INSUFFICIENT_E
 
 export type PriorityTier = "P1_IMMEDIATE" | "P2_SECONDARY" | "P3_MONITOR" | "DO_NOT_PURSUE";
 
+export type OfferCategory =
+  | "BOOKING_AUTOMATION"
+  | "WEBSITE_OR_DIGITAL_UPGRADE"
+  | "NON_SOFTWARE_B2B_OR_OPS";
+
 export interface HealthResponse {
   status: string;
   service: string;
@@ -40,11 +45,14 @@ export interface MissionSummary {
 
 export interface MissionSpec {
   product_offer: string;
+  offer_category?: OfferCategory;
   target_business_type: string;
   geography: string;
   target_count: number;
   ideal_signals: string[];
   disqualification_signals: string[];
+  target_subpages?: string[];
+  extra_directory_domains?: string[];
   outreach_goal: string;
 }
 
@@ -77,6 +85,8 @@ export interface TechnicalSignals {
   booking_forms_detected: boolean;
   booking_form_actions: string[];
   has_online_booking: boolean;
+  has_contact_or_inquiry_form?: boolean;
+  has_ecommerce_or_portal?: boolean;
   tel_links: string[];
   mailto_links: string[];
   phone_only_booking_signal: boolean;

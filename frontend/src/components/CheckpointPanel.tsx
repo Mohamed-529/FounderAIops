@@ -214,7 +214,7 @@ export function CheckpointPanel({
             type="text"
             value={founderNotes}
             onChange={(e) => setFounderNotes(e.target.value)}
-            placeholder="e.g., Keep outreach under 90 words, zero hard sell, reference only verified clinic pages."
+            placeholder="e.g., Keep outreach under 90 words, zero hard sell, reference only verified website facts."
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none"
           />
         </div>

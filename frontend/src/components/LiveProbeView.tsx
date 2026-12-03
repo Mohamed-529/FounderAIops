@@ -7,9 +7,10 @@ import { LeadCard } from "./LeadCard";
 import { BorderTrail, FadeInSection } from "./ui/MotionPrimitives";
 
 const PROBE_PRESETS = [
-  { label: "Chennai Clinics", query: "multi specialty clinic Chennai appointment booking" },
-  { label: "Bengaluru Dental", query: "dental clinic Bengaluru book appointment" },
-  { label: "Hyderabad Physio", query: "physiotherapy clinic Hyderabad contact appointment" },
+  { label: "Coworking Bengaluru", query: "coworking space Bengaluru amenities contact" },
+  { label: "Dental Chennai", query: "dental clinic Chennai appointment booking" },
+  { label: "Colleges Madurai", query: "arts and science college Madurai placement cell" },
+  { label: "Luxury Salons Kochi", query: "luxury beauty salon Kochi official website" },
 ];
 
 export function LiveProbeView() {

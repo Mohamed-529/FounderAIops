@@ -67,9 +67,7 @@ export default function App() {
   const [activeMission, setActiveMission] = useState<MissionRun | null>(null);
   const [loadingMission, setLoadingMission] = useState(false);
 
-  const [founderInput, setFounderInput] = useState(
-    "I build custom AI booking and WhatsApp automation for multi-specialty clinics. Find 5 real clinics in Chennai that might be relevant prospects."
-  );
+  const [founderInput, setFounderInput] = useState("");
   const [maxBusinesses, setMaxBusinesses] = useState(5);
   const [maxPageFetches, setMaxPageFetches] = useState(12);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -712,6 +710,9 @@ export default function App() {
                               <LeadCard
                                 key={`${lead.lead_id}-${expandAllLeads ? "open" : "closed"}`}
                                 lead={lead}
+                                offerCategory={
+                                  activeMission.mission_spec?.offer_category ?? "BOOKING_AUTOMATION"
+                                }
                                 defaultExpanded={expandAllLeads || idx === 0}
                                 selectable={canSelectLeads}
                                 selected={selectedLeadIds.includes(lead.lead_id)}
