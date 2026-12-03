@@ -1,6 +1,6 @@
 /**
- * Anime.js (v5 MIT) Custom SVG 7-Stage Signal-to-Decision Pipeline Visualizer.
- * Animates signal flow pulses across stages and highlights the mandatory Human Decision Checkpoint gate.
+ * Interactive 7-Stage Signal-to-Decision Flow Diagram (powered by Anime.js v5).
+ * Presents human-friendly founder workflow labels without leaking internal code paths or dev jargon.
  */
 import { useEffect, useRef, useState } from "react";
 import { animate, stagger } from "animejs";
@@ -10,7 +10,6 @@ export interface PipelineStageMeta {
   num: string;
   title: string;
   shortDesc: string;
-  modulePath: string;
   inputLabel: string;
   outputLabel: string;
   guardrail: string;
@@ -21,83 +20,75 @@ export const PIPELINE_STAGES: PipelineStageMeta[] = [
   {
     id: "s1",
     num: "01",
-    title: "Goal Interpreter",
-    shortDesc: "Structured MissionSpec JSON",
-    modulePath: "founderops/pipeline/interpreter.py",
-    inputLabel: "Plain-language founder mission",
-    outputLabel: "MissionSpec JSON (offer, ICP, geography, signals)",
-    guardrail: "Target count strictly capped at 1–8 real businesses.",
+    title: "Understand Goal",
+    shortDesc: "Clarifies your offer & ICP",
+    inputLabel: "Your plain-English product offer, target business type, and city",
+    outputLabel: "Structured target profile with buying and skip criteria",
+    guardrail: "Focused intentionally on 5–8 real businesses per mission.",
   },
   {
     id: "s2",
     num: "02",
-    title: "Research Planner",
-    shortDesc: "Queries & Bounded Tool Plan",
-    modulePath: "founderops/pipeline/planner.py",
-    inputLabel: "MissionSpec JSON",
-    outputLabel: "3–6 anti-aggregator search queries + subpage targets",
-    guardrail: "Hard ceiling of 12–15 total HTTP fetches, 2 pages/domain.",
+    title: "Plan Searches",
+    shortDesc: "Targets official business sites",
+    inputLabel: "Structured target profile",
+    outputLabel: "Targeted searches + key pages to inspect (/appointment, /careers)",
+    guardrail: "Respectful browsing budget capped at 12–15 pages total.",
   },
   {
     id: "s3",
     num: "03",
-    title: "Signal Discovery",
-    shortDesc: "Search + Raw HTML Inspector",
-    modulePath: "founderops/discovery/html_signals.py",
-    inputLabel: "ResearchPlan queries",
-    outputLabel: "Real business pages + TechnicalSignals (wa.me, iframes, tel:)",
-    guardrail: "Blocks Practo, Justdial, MyUpchar, job boards & listicles before fetch.",
+    title: "Scan Websites",
+    shortDesc: "Checks real booking & WhatsApp",
+    inputLabel: "Live search results",
+    outputLabel: "Actual business pages with verified booking, phone, and WhatsApp checks",
+    guardrail: "Automatically skips Practo, Justdial, job boards, and blog listicles.",
   },
   {
     id: "s4",
     num: "04",
-    title: "Epistemic Verifier",
-    shortDesc: "Facts vs. Unverified Claims",
-    modulePath: "founderops/pipeline/verifier.py",
-    inputLabel: "FetchedPage text + HTML TechnicalSignals",
-    outputLabel: "VerifiedObservations + trapped invalid_evidence",
-    guardrail: "Every LLM quote must match fetched page text verbatim or get rejected.",
+    title: "Verify Evidence",
+    shortDesc: "Matches every quote to source",
+    inputLabel: "Live page text & website feature checks",
+    outputLabel: "Clickable verified facts separated from guesses and unknowns",
+    guardrail: "Any unverified AI claim is automatically blocked before you see it.",
   },
   {
     id: "s5",
     num: "05",
-    title: "Qualifier & Trade-Off",
-    shortDesc: "Adversarial Fit + Tensions",
-    modulePath: "founderops/pipeline/qualifier.py",
-    inputLabel: "Verified domain evaluations",
-    outputLabel: "QUALIFIED / DISQUALIFIED / INSUFFICIENT + 3 Strategy Options",
-    guardrail: "Missing data = INSUFFICIENT_EVIDENCE; verified existing stack = DISQUALIFIED.",
+    title: "Rank & Trade-Offs",
+    shortDesc: "Spots patterns & skips bad fits",
+    inputLabel: "Verified business profiles",
+    outputLabel: "Priority rankings plus 3 positioning angles backed by this run",
+    guardrail: "Missing website details are marked for manual check, never falsely rejected.",
   },
   {
     id: "gate",
-    num: "STOP",
-    title: "Human Checkpoint",
-    shortDesc: "Founder Resolves Trade-Offs",
-    modulePath: "founderops/pipeline/orchestrator.py",
-    inputLabel: "StrategicCheckpoint + Lead Evidence",
-    outputLabel: "FounderDecision (chosen/custom strategy + lead edits)",
-    guardrail: "Execution pauses in DB at AWAITING_FOUNDER_DECISION until human approval.",
+    num: "PAUSE",
+    title: "Your Decision",
+    shortDesc: "You choose angle & prospects",
+    inputLabel: "Verified prospects & real market trade-offs",
+    outputLabel: "Your approved strategy, custom note, and selected businesses",
+    guardrail: "The workflow always pauses here until you approve how to position outreach.",
     isGate: true,
   },
   {
     id: "s6",
     num: "06",
-    title: "Execution Agent",
-    shortDesc: "Evidence-Anchored Drafts",
-    modulePath: "founderops/pipeline/executor.py",
-    inputLabel: "VerifiedObservations + FounderDecision",
-    outputLabel: "Draft-only emails citing verified source URLs",
-    guardrail: "Draft-only (human copies/sends); drafts without valid citations are suppressed.",
+    title: "Write Drafts",
+    shortDesc: "Grounded, copy-ready emails",
+    inputLabel: "Verified facts + your chosen strategy",
+    outputLabel: "Short, respectful first-contact drafts with clickable citations",
+    guardrail: "Draft-only — nothing is ever sent automatically without you.",
   },
   {
     id: "s7",
     num: "07",
-    title: "Audit & Telemetry",
-    shortDesc: "5-Point Accuracy Contract",
-    modulePath: "founderops/pipeline/audit.py",
-    inputLabel: "Full MissionRun artifacts + Gemini usage metadata",
-    outputLabel: "AuditReport (5/5 contracts, latencies, measured tokens)",
-    guardrail: "Zero estimated metrics; reports real measured Gemini token counts only.",
+    title: "Quality Audit",
+    shortDesc: "Verifies 5 accuracy guarantees",
+    inputLabel: "Full run evidence, strategy decision, and email drafts",
+    outputLabel: "Complete quality report plus shareable Markdown & data exports",
+    guardrail: "Every run is checked against all 5 accuracy guarantees before completion.",
   },
 ];
 
@@ -113,7 +104,7 @@ export function AnimePipelineSvg({
   onSelectStage,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [internalSelected, setInternalSelected] = useState<string>("s3");
+  const [internalSelected, setInternalSelected] = useState<string>("gate");
   const activeId = selectedStageId ?? internalSelected;
 
   useEffect(() => {
@@ -128,21 +119,21 @@ export function AnimePipelineSvg({
     const entranceAnim = animate(nodes, {
       opacity: [0, 1],
       translateY: [10, 0],
-      duration: 480,
-      delay: stagger(55),
+      duration: 460,
+      delay: stagger(50),
       ease: "outCubic",
     });
 
     const flowAnim = animate(pulses, {
       strokeDashoffset: [24, 0],
-      duration: 1400,
+      duration: 1500,
       loop: true,
       ease: "linear",
     });
 
     const gateAnim = animate(gateRing, {
-      opacity: [0.35, 0.95, 0.35],
-      duration: 2200,
+      opacity: [0.3, 0.9, 0.3],
+      duration: 2400,
       loop: true,
       ease: "inOutSine",
     });
@@ -165,28 +156,13 @@ export function AnimePipelineSvg({
   };
 
   return (
-    <div ref={containerRef} className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase">
-            Live Architecture Blueprint · Anime.js SVG Flow
-          </span>
-          <h3 className="text-sm font-bold text-slate-900">
-            7-Stage Signal-to-Decision Architecture (Click any stage to inspect I/O contract)
-          </h3>
-        </div>
-        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-          Mandatory Human Stop-Gate Between Stage 5 &amp; 6
-        </span>
-      </div>
-
-      {/* Responsive Clean SVG Architecture Diagram */}
+    <div ref={containerRef} className="space-y-4">
       <div className="overflow-x-auto pb-1">
         <svg
           viewBox="0 0 920 250"
           className="h-auto w-full min-w-[680px]"
           role="img"
-          aria-label="FounderOps AI 7-stage signal-to-decision pipeline diagram"
+          aria-label="FounderOps AI 7-step research and decision workflow"
         >
           {/* Row 1 connectors */}
           {[0, 1, 2].map((i) => {
@@ -194,7 +170,7 @@ export function AnimePipelineSvg({
             const x2 = 236 + i * 226;
             return (
               <g key={`r1-${i}`}>
-                <line x1={x1} y1={58} x2={x2} y2={58} stroke="#CBD5E1" strokeWidth="2" />
+                <line x1={x1} y1={58} x2={x2} y2={58} stroke="#E2E8F0" strokeWidth="2" />
                 <line
                   x1={x1}
                   y1={58}
@@ -210,11 +186,11 @@ export function AnimePipelineSvg({
             );
           })}
 
-          {/* Wrap connector from Stage 4 down to Stage 5 */}
+          {/* Wrap connector */}
           <path
             d="M 790 98 L 790 124 L 106 124 L 106 150"
             fill="none"
-            stroke="#CBD5E1"
+            stroke="#E2E8F0"
             strokeWidth="2"
           />
           <path
@@ -234,7 +210,7 @@ export function AnimePipelineSvg({
             const strokeColor = i === 0 ? "#4F46E5" : "#059669";
             return (
               <g key={`r2-${i}`}>
-                <line x1={x1} y1={194} x2={x2} y2={194} stroke="#CBD5E1" strokeWidth="2" />
+                <line x1={x1} y1={194} x2={x2} y2={194} stroke="#E2E8F0" strokeWidth="2" />
                 <line
                   x1={x1}
                   y1={194}
@@ -250,7 +226,7 @@ export function AnimePipelineSvg({
             );
           })}
 
-          {/* Row 1 Nodes (Stages 1-4) */}
+          {/* Row 1 Nodes */}
           {topRow.map((stage, i) => {
             const x = 14 + i * 226;
             const y = 18;
@@ -266,32 +242,31 @@ export function AnimePipelineSvg({
                   y={y}
                   width={184}
                   height={80}
-                  rx={12}
+                  rx={14}
                   fill={isSelected ? "#EEF2FF" : "#FFFFFF"}
                   stroke={isSelected ? "#4F46E5" : "#CBD5E1"}
-                  strokeWidth={isSelected ? 2 : 1.5}
+                  strokeWidth={isSelected ? 2 : 1.25}
                 />
                 <text
-                  x={x + 14}
-                  y={y + 22}
-                  fill={isSelected ? "#4338CA" : "#64748B"}
+                  x={x + 15}
+                  y={y + 23}
+                  fill={isSelected ? "#4338CA" : "#94A3B8"}
                   fontSize="10"
                   fontWeight="700"
-                  fontFamily="ui-monospace, SFMono-Regular, monospace"
                 >
-                  STAGE {stage.num}
+                  STEP {stage.num}
                 </text>
-                <text x={x + 14} y={y + 44} fill="#0F172A" fontSize="13" fontWeight="700">
+                <text x={x + 15} y={y + 45} fill="#0F172A" fontSize="13.5" fontWeight="700">
                   {stage.title}
                 </text>
-                <text x={x + 14} y={y + 63} fill="#475569" fontSize="10.5">
+                <text x={x + 15} y={y + 64} fill="#64748B" fontSize="10.5">
                   {stage.shortDesc}
                 </text>
               </g>
             );
           })}
 
-          {/* Row 2 Nodes (Stage 5 -> Human Gate -> Stage 6 -> Stage 7) */}
+          {/* Row 2 Nodes */}
           {bottomRow.map((stage, i) => {
             const x = 14 + i * 226;
             const y = 154;
@@ -309,7 +284,7 @@ export function AnimePipelineSvg({
                     y={y - 3}
                     width={190}
                     height={86}
-                    rx={14}
+                    rx={16}
                     fill="none"
                     stroke="#6366F1"
                     strokeWidth="2"
@@ -321,44 +296,41 @@ export function AnimePipelineSvg({
                   y={y}
                   width={184}
                   height={80}
-                  rx={12}
+                  rx={14}
                   fill={
                     isGate
                       ? isSelected
                         ? "#312E81"
-                        : "#3730A3"
+                        : "#4338CA"
                       : isSelected
                         ? "#ECFDF5"
                         : "#FFFFFF"
                   }
-                  stroke={
-                    isGate ? "#4338CA" : isSelected ? "#059669" : "#CBD5E1"
-                  }
-                  strokeWidth={isSelected || isGate ? 2 : 1.5}
+                  stroke={isGate ? "#3730A3" : isSelected ? "#059669" : "#CBD5E1"}
+                  strokeWidth={isSelected || isGate ? 2 : 1.25}
                 />
                 <text
-                  x={x + 14}
-                  y={y + 22}
-                  fill={isGate ? "#C7D2FE" : isSelected ? "#047857" : "#64748B"}
+                  x={x + 15}
+                  y={y + 23}
+                  fill={isGate ? "#C7D2FE" : isSelected ? "#047857" : "#94A3B8"}
                   fontSize="10"
                   fontWeight="700"
-                  fontFamily="ui-monospace, SFMono-Regular, monospace"
                 >
-                  {isGate ? "HUMAN STOP-GATE" : `STAGE ${stage.num}`}
+                  {isGate ? "FOUNDER CHECKPOINT" : `STEP ${stage.num}`}
                 </text>
                 <text
-                  x={x + 14}
-                  y={y + 44}
+                  x={x + 15}
+                  y={y + 45}
                   fill={isGate ? "#FFFFFF" : "#0F172A"}
-                  fontSize="13"
+                  fontSize="13.5"
                   fontWeight="700"
                 >
                   {stage.title}
                 </text>
                 <text
-                  x={x + 14}
-                  y={y + 63}
-                  fill={isGate ? "#E0E7FF" : "#475569"}
+                  x={x + 15}
+                  y={y + 64}
+                  fill={isGate ? "#E0E7FF" : "#64748B"}
                   fontSize="10.5"
                 >
                   {stage.shortDesc}
@@ -369,37 +341,26 @@ export function AnimePipelineSvg({
         </svg>
       </div>
 
-      {/* Selected Stage I/O Detail Drawer */}
+      {/* Human-Friendly Selected Step Explanation */}
       {interactive && activeStage && (
-        <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs md:grid-cols-4">
+        <div className="grid gap-4 border-t border-slate-200/80 pt-4 text-xs md:grid-cols-3">
           <div>
-            <div className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-              Selected Stage
-            </div>
-            <div className="mt-1 font-bold text-slate-900">
-              {activeStage.num} · {activeStage.title}
-            </div>
-            <div className="mt-0.5 font-mono text-[11px] text-indigo-700 break-all">
-              {activeStage.modulePath}
+            <div className="text-[11px] font-semibold text-slate-400">What goes in</div>
+            <div className="mt-1 font-medium leading-relaxed text-slate-800">
+              {activeStage.inputLabel}
             </div>
           </div>
           <div>
-            <div className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-              Input
+            <div className="text-[11px] font-semibold text-slate-400">What comes out</div>
+            <div className="mt-1 font-medium leading-relaxed text-slate-800">
+              {activeStage.outputLabel}
             </div>
-            <div className="mt-1 leading-relaxed text-slate-700">{activeStage.inputLabel}</div>
           </div>
           <div>
-            <div className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-              Output
+            <div className="text-[11px] font-semibold text-emerald-700">Built-in safeguard</div>
+            <div className="mt-1 font-medium leading-relaxed text-slate-800">
+              {activeStage.guardrail}
             </div>
-            <div className="mt-1 leading-relaxed text-slate-700">{activeStage.outputLabel}</div>
-          </div>
-          <div>
-            <div className="text-[10px] font-bold tracking-wider text-emerald-700 uppercase">
-              Accuracy Guardrail
-            </div>
-            <div className="mt-1 leading-relaxed text-slate-700">{activeStage.guardrail}</div>
           </div>
         </div>
       )}

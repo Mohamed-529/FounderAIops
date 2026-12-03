@@ -1,262 +1,186 @@
 /**
- * Watermelon UI-inspired Landing & Executive Overview Page.
- * Combines Motion Primitives (TextEffect, AnimatedNumber), Anime.js 7-stage SVG blueprint,
- * Precision Over Scale comparison table, and 1-click transition into the live Mission Workbench.
+ * Editorial SaaS Home / Overview Page.
+ * Clean alternating whitespace rhythm (no box-in-box clutter), personalized Founder Identity onboarding,
+ * interactive 7-step workflow, and direct entry into Workspace or Website Scanner.
  */
-import {
-  ArrowRight,
-  CheckCircle2,
-  Code2,
-  Database,
-  Hand,
-  Radar,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-import type { HealthResponse, MissionSummary } from "../types";
+import { ArrowRight, CheckCircle2, Radar, User } from "lucide-react";
+import type { MissionSummary } from "../types";
 import { AnimePipelineSvg } from "../components/ui/AnimePipelineSvg";
 import { AnimatedNumber, FadeInSection, TextEffect } from "../components/ui/MotionPrimitives";
 
+export interface FounderProfile {
+  name: string;
+  productName: string;
+}
+
 interface Props {
-  health: HealthResponse | null;
+  profile: FounderProfile;
+  onUpdateProfile: (next: FounderProfile) => void;
   missions: MissionSummary[];
   onOpenWorkbench: (missionId?: string) => void;
   onOpenProbe: () => void;
-  onOpenArchitecture: () => void;
 }
 
-const PRECISION_ROWS = [
-  {
-    small: "1 mission at a time, 5–8 target businesses per run",
-    grade: "Real businesses only — strict separation vs. Practo, Justdial, MyUpchar & listicles",
-  },
-  {
-    small: "Bounded budget (max 12–15 HTTP page fetches, 2/domain)",
-    grade: "Code-verified provenance — clickable URL + verbatim quote or HTML attribute",
-  },
-  {
-    small: "Free-tier stack (Gemini, Tavily/DDGS, MongoDB Atlas, Render/Vercel)",
-    grade: "Honest adversarial qualification — factual disqualifications + honest unknowns",
-  },
-  {
-    small: "Draft-only outreach (human reviews, copies & sends)",
-    grade: "Real decision impact — checkpoint strategy visibly reshapes Stage 6 drafts",
-  },
-];
-
-const ACCURACY_CARDS = [
+const GUARANTEES = [
   {
     num: "01",
-    title: "No Fake Entities",
-    desc: "Every shortlisted target resolves to an actual public business website; directories and job boards are auto-rejected.",
+    title: "Real Businesses Only",
+    desc: "Directories like Practo, Justdial, MyUpchar, job boards, and Top-10 articles are automatically filtered out before research starts.",
   },
   {
     num: "02",
-    title: "No Unverified Claims",
-    desc: "Every green observation passes deterministic Python HTML inspection or verbatim quote matching; failed LLM claims are trapped in invalid_evidence.",
+    title: "Every Fact Verified Against Live Pages",
+    desc: "Each claim links directly to the page inspected and passes exact text or website-feature verification. Unsupported guesses are blocked.",
   },
   {
     num: "03",
-    title: "No False Disqualifications",
-    desc: "Missing or JS-rendered data becomes INSUFFICIENT_EVIDENCE — never falsely disqualified without verified competitor/automation proof.",
+    title: "Honest Disqualifications",
+    desc: "Businesses already using WhatsApp and online booking are clearly flagged. Sites with hidden details are marked for manual check—never guessed.",
   },
   {
     num: "04",
-    title: "Evidence-Driven Trade-Off",
-    desc: "The counterfactual Human Decision Checkpoint cites exact patterns discovered in that specific run, never generic advice.",
+    title: "Strategy Checkpoint Before Writing",
+    desc: "The run pauses with patterns found in that exact market so you choose the angle and edit the prospect list before any email is drafted.",
   },
   {
     num: "05",
-    title: "Usable Grounded Outreach",
-    desc: "Every email draft cites verified URLs and reflects the founder's approved or custom strategy, ready to copy and send.",
+    title: "Copy-Ready Drafts, Never Auto-Spam",
+    desc: "Every email cites only verified facts from that business's website and waits for your review before you copy and send.",
   },
 ];
 
 export function OverviewPage({
-  health,
+  profile,
+  onUpdateProfile,
   missions,
   onOpenWorkbench,
   onOpenProbe,
-  onOpenArchitecture,
 }: Props) {
   const totalLeads = missions.reduce((sum, m) => sum + m.leads_count, 0);
   const totalDrafts = missions.reduce((sum, m) => sum + m.drafts_count, 0);
   const latestMission = missions[0];
 
   return (
-    <div className="space-y-8">
-      {/* Watermelon UI Hero Block */}
-      <FadeInSection className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-7 shadow-xs md:p-10">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 px-3 py-1 text-[11px] font-semibold text-indigo-800">
-              <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-              FounderOps AI · Signal-to-Decision Engine
-            </div>
-
-            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              <TextEffect>Precision Over Scale for Real Founder Discovery</TextEffect>
-            </h1>
-
-            <p className="mt-3.5 max-w-2xl text-sm leading-relaxed text-slate-600">
-              Inspect 5–8 real public business websites per mission using{" "}
-              <strong className="text-slate-900">deterministic raw HTML inspection</strong> before
-              any LLM runs. Separate verified facts from inferences, pause at a mandatory{" "}
-              <strong className="text-slate-900">Human Decision Checkpoint</strong>, and generate
-              draft-only outreach strictly anchored to clickable evidence.
-            </p>
-
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenWorkbench(latestMission?.mission_id)}
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-600"
-              >
-                {latestMission ? "Open Latest Mission in Workbench" : "Launch Mission Workbench"}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenProbe}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700"
-              >
-                <Radar className="h-3.5 w-3.5 text-indigo-600" />
-                Run Live HTML Probe (No LLM Key)
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenArchitecture}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-              >
-                Inspect System Architecture
-              </button>
-            </div>
+    <div className="space-y-14 pb-12">
+      {/* Section 1: Open Editorial Hero */}
+      <FadeInSection className="pt-4 md:pt-8">
+        <div className="mx-auto max-w-4xl text-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-600 shadow-2xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Evidence-first customer discovery for founders
           </div>
 
-          {/* Live System Telemetry Summary Card */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 lg:col-span-4">
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-              <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
-                Live Engine Status
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {health ? "Connected" : "Checking..."}
-              </span>
-            </div>
+          <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+            <TextEffect>Find real prospects, verify every fact, decide before you write.</TextEffect>
+          </h1>
 
-            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500 uppercase">Missions</div>
-                <div className="mt-1 text-lg font-bold text-slate-900">
-                  <AnimatedNumber value={missions.length} />
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500 uppercase">Leads</div>
-                <div className="mt-1 text-lg font-bold text-slate-900">
-                  <AnimatedNumber value={totalLeads} />
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500 uppercase">Drafts</div>
-                <div className="mt-1 text-lg font-bold text-indigo-700">
-                  <AnimatedNumber value={totalDrafts} />
-                </div>
-              </div>
-            </div>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600">
+            FounderOps researches 5–8 real business websites at a time, checks how they actually
+            handle bookings and customer inquiries, pauses for your positioning decision, and drafts
+            honest first-contact outreach anchored in clickable proof.
+          </p>
 
-            <div className="mt-3.5 space-y-1.5 text-[11px] text-slate-600">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <Database className="h-3.5 w-3.5 text-indigo-600" /> Storage
-                </span>
-                <strong className="text-slate-900">
-                  {health?.storage_backend === "mongodb" ? "MongoDB Atlas" : "Local JSON"}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <Code2 className="h-3.5 w-3.5 text-emerald-600" /> HTML Inspector
-                </span>
-                <strong className="text-slate-900">Pre-LLM Deterministic</strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <Hand className="h-3.5 w-3.5 text-amber-600" /> Outreach Mode
-                </span>
-                <strong className="text-slate-900">Human Checkpoint + Draft-Only</strong>
-              </div>
+          {/* Personalized Founder Identity Bar (Live Interactive State) */}
+          <div className="mx-auto mt-7 flex max-w-xl flex-col items-stretch gap-2 rounded-2xl border border-slate-200/90 bg-white p-2 shadow-sm sm:flex-row sm:items-center">
+            <div className="flex flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+              <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                type="text"
+                value={profile.name}
+                onChange={(e) => onUpdateProfile({ ...profile, name: e.target.value })}
+                placeholder="Your name (e.g., Mohamed)"
+                aria-label="Founder name"
+                className="w-full bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
             </div>
+            <div className="flex flex-1 items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
+              <input
+                type="text"
+                value={profile.productName}
+                onChange={(e) => onUpdateProfile({ ...profile, productName: e.target.value })}
+                placeholder="Your product (e.g., ClinicFlow AI)"
+                aria-label="Product name"
+                className="w-full bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenWorkbench(latestMission?.mission_id)}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-600"
+            >
+              {latestMission ? "Open Workspace" : "Start Mission"}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-5 text-xs text-slate-500">
+            <button
+              type="button"
+              onClick={onOpenProbe}
+              className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-700"
+            >
+              <Radar className="h-3.5 w-3.5" />
+              Try Instant Website Scanner
+            </button>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="text-slate-900">
+                <AnimatedNumber value={missions.length} />
+              </strong>{" "}
+              saved mission{missions.length === 1 ? "" : "s"}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="text-slate-900">
+                <AnimatedNumber value={totalLeads} />
+              </strong>{" "}
+              businesses verified
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              <strong className="text-slate-900">
+                <AnimatedNumber value={totalDrafts} />
+              </strong>{" "}
+              grounded drafts
+            </span>
           </div>
         </div>
       </FadeInSection>
 
-      {/* Anime.js Interactive 7-Stage Pipeline Blueprint */}
-      <FadeInSection delay={0.08}>
-        <AnimePipelineSvg interactive />
-      </FadeInSection>
-
-      {/* Watermelon UI Precision Over Scale Comparison Table */}
-      <FadeInSection delay={0.14} className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* Section 2: Clean Spatial Workflow (Hairline Editorial Band, No Heavy Outer Card Stack) */}
+      <FadeInSection delay={0.08} className="border-t border-slate-200/80 pt-10">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase">
-              Engineering Principle
-            </span>
-            <h2 className="text-base font-bold text-slate-900">
-              Intentionally Small Scale · Zero-Compromise Output Accuracy
+            <p className="text-xs font-semibold text-indigo-600">How FounderOps Works</p>
+            <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-950">
+              From raw market search to your strategic decision in 7 transparent steps
             </h2>
           </div>
+          <p className="text-xs text-slate-500">Click any step below to see what goes in and out.</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
-                <th className="py-2.5 pr-6">Intentionally Small (No Bloat)</th>
-                <th className="py-2.5">100% Production-Grade (Zero Compromise)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {PRECISION_ROWS.map((row, i) => (
-                <tr key={i}>
-                  <td className="py-3 pr-6 text-slate-600">{row.small}</td>
-                  <td className="py-3 font-medium text-slate-900">
-                    <span className="inline-flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                      <span>{row.grade}</span>
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs">
+          <AnimePipelineSvg interactive />
         </div>
       </FadeInSection>
 
-      {/* 5-Point Output Accuracy Contract Showcase */}
-      <FadeInSection delay={0.2}>
-        <div className="mb-3 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-emerald-600" />
-          <h2 className="text-sm font-bold text-slate-900">
-            Strict 5-Point Output Accuracy Contract (Programmatically Audited Every Run)
+      {/* Section 3: Airy Editorial 5 Guarantees Grid */}
+      <FadeInSection delay={0.14} className="border-t border-slate-200/80 pt-10">
+        <div className="mb-6 max-w-2xl">
+          <p className="text-xs font-semibold text-emerald-700">Precision Over Volume</p>
+          <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-950">
+            Built to give founders accurate answers, not bulk unverified lists
           </h2>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {ACCURACY_CARDS.map((card) => (
-            <div
-              key={card.num}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
-            >
-              <div>
-                <span className="font-mono text-[10px] font-bold text-indigo-600">
-                  CONTRACT {card.num}
-                </span>
-                <h3 className="mt-1.5 text-xs font-bold text-slate-900">{card.title}</h3>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">{card.desc}</p>
+
+        <div className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+          {GUARANTEES.map((item) => (
+            <div key={item.num} className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
               </div>
+              <p className="pl-6 text-xs leading-relaxed text-slate-600">{item.desc}</p>
             </div>
           ))}
         </div>

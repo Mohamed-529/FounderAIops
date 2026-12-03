@@ -5,14 +5,19 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Code2,
   ExternalLink,
+  Globe,
   HelpCircle,
   MessageSquare,
   Phone,
   ShieldAlert,
   XOctagon,
 } from "lucide-react";
+import {
+  formatPriorityTier,
+  formatQualificationStatus,
+  formatVerificationSource,
+} from "../lib/labels";
 import type { LeadEvaluation } from "../types";
 
 interface Props {
@@ -61,16 +66,16 @@ export function LeadCard({
           ? "bg-rose-100 text-rose-800"
           : "bg-slate-100 text-slate-700";
 
-  const telCount = sig.tel_links.length;
+  const phoneCount = sig.tel_links.length;
   const isFactualDisqualification = lead.qualification_status === "DISQUALIFIED";
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition ${
-        selectable && selected ? "border-indigo-400 ring-1 ring-indigo-200" : "border-slate-200/90"
+      className={`overflow-hidden rounded-2xl border bg-white transition ${
+        selectable && selected ? "border-indigo-400 ring-1 ring-indigo-200" : "border-slate-200/80"
       }`}
     >
-      {/* Compact Executive Header (Always Visible) */}
+      {/* Executive Summary Row */}
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -85,14 +90,12 @@ export function LeadCard({
             )}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="truncate text-sm font-bold text-slate-900">
-                  {lead.business_name}
-                </h3>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${tierBadge}`}>
-                  {lead.priority_tier.replaceAll("_", " ")}
+                <h3 className="truncate text-sm font-bold text-slate-950">{lead.business_name}</h3>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${tierBadge}`}>
+                  {formatPriorityTier(lead.priority_tier)}
                 </span>
-                <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusBadge}`}>
-                  {lead.qualification_status.replaceAll("_", " ")}
+                <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge}`}>
+                  {formatQualificationStatus(lead.qualification_status)}
                 </span>
               </div>
 
@@ -107,7 +110,7 @@ export function LeadCard({
                   <ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
                 <span className="text-slate-300">·</span>
-                <span>{lead.pages_inspected.length} page{lead.pages_inspected.length === 1 ? "" : "s"}</span>
+                <span>{lead.pages_inspected.length} page{lead.pages_inspected.length === 1 ? "" : "s"} checked</span>
                 <span className="text-slate-300">·</span>
                 <span className="font-medium text-emerald-700">
                   {lead.verified_observations.length} verified fact{lead.verified_observations.length === 1 ? "" : "s"}
@@ -116,7 +119,7 @@ export function LeadCard({
                   <>
                     <span className="text-slate-300">·</span>
                     <span className="font-medium text-amber-700">
-                      {lead.invalid_evidence.length} rejected claim{lead.invalid_evidence.length === 1 ? "" : "s"}
+                      {lead.invalid_evidence.length} unverified claim{lead.invalid_evidence.length === 1 ? "" : "s"} blocked
                     </span>
                   </>
                 )}
@@ -131,19 +134,19 @@ export function LeadCard({
           >
             {expanded ? (
               <>
-                Hide Evidence
+                Hide Details
                 <ChevronUp className="h-3.5 w-3.5" />
               </>
             ) : (
               <>
-                Inspect Evidence
+                View Proof
                 <ChevronDown className="h-3.5 w-3.5" />
               </>
             )}
           </button>
         </div>
 
-        {/* Deterministic HTML Signal Badges */}
+        {/* Human-Friendly Website Capability Badges */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <span
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
@@ -153,7 +156,7 @@ export function LeadCard({
             }`}
           >
             <MessageSquare className="h-3 w-3 shrink-0" />
-            WhatsApp: {sig.has_whatsapp_widget ? "Detected" : "Not Found"}
+            WhatsApp Chat: {sig.has_whatsapp_widget ? "Active" : "Not Found"}
           </span>
 
           <span
@@ -164,32 +167,31 @@ export function LeadCard({
             }`}
           >
             <CalendarCheck className="h-3 w-3 shrink-0" />
-            Online Booking: {sig.has_online_booking ? "Detected" : "Not Found"}
+            Online Booking: {sig.has_online_booking ? "Active" : "Not Found"}
           </span>
 
           {sig.phone_only_booking_signal && (
             <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
               <Phone className="h-3 w-3 shrink-0" />
-              Phone-Only ({telCount} tel: {telCount === 1 ? "link" : "links"})
+              Phone Booking Only ({phoneCount} {phoneCount === 1 ? "number" : "numbers"})
             </span>
           )}
 
           {sig.js_shell_suspected && (
             <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-              <Code2 className="h-3 w-3 shrink-0" />
-              JS Shell Suspected
+              <Globe className="h-3 w-3 shrink-0" />
+              Dynamic Site (Limited Preview)
             </span>
           )}
         </div>
       </div>
 
-      {/* Expanded Evidence Body */}
+      {/* Expanded Proof Body */}
       {expanded && (
         <div className="space-y-4 border-t border-slate-100 bg-slate-50/40 p-4">
-          {/* Inspected URLs */}
           {lead.pages_inspected.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="font-semibold text-slate-600">Inspected pages:</span>
+              <span className="font-semibold text-slate-600">Pages reviewed:</span>
               {lead.pages_inspected.map((url) => (
                 <a
                   key={url}
@@ -206,7 +208,6 @@ export function LeadCard({
             </div>
           )}
 
-          {/* Disqualification OR Adversarial Caveat */}
           {lead.disqualification_reasons.length > 0 && (
             <div
               className={`rounded-xl border p-3 ${
@@ -223,12 +224,12 @@ export function LeadCard({
                 {isFactualDisqualification ? (
                   <>
                     <XOctagon className="h-3.5 w-3.5 shrink-0" />
-                    Factual Disqualification (HTML Verified)
+                    Why This Business Was Skipped
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                    Adversarial Notes / Nuances to Verify
+                    Nuances to Double-Check Before Outreach
                   </>
                 )}
               </div>
@@ -246,15 +247,15 @@ export function LeadCard({
             </div>
           )}
 
-          {/* Code-Verified Observations */}
+          {/* Verified Facts */}
           <div>
             <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              Code-Verified Observations ({lead.verified_observations.length})
+              Verified Facts ({lead.verified_observations.length})
             </div>
             {lead.verified_observations.length === 0 ? (
               <p className="rounded-xl border border-slate-200 bg-white p-3 text-xs italic text-slate-500">
-                No verified observations extracted from static HTML or page text.
+                No verified facts could be confirmed automatically from this website.
               </p>
             ) : (
               <div className="space-y-2">
@@ -268,7 +269,7 @@ export function LeadCard({
                         {obs.claim}
                       </p>
                       <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                        {obs.verified_by === "PYTHON_HTML_INSPECTOR" ? "HTML Inspector" : "Verbatim Quote"}
+                        {formatVerificationSource(obs.verified_by)}
                       </span>
                     </div>
 
@@ -294,32 +295,32 @@ export function LeadCard({
             )}
           </div>
 
-          {/* Trapped Invalid Evidence */}
+          {/* Blocked Unverified Claims */}
           {lead.invalid_evidence.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
                 <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                Rejected Unverified LLM Claims ({lead.invalid_evidence.length})
+                Blocked Unverified Claims ({lead.invalid_evidence.length})
               </div>
               <ul className="mt-2 space-y-1.5 text-[11px] text-amber-950">
                 {lead.invalid_evidence.map((inv, idx) => (
                   <li key={idx} className="rounded-lg bg-white/90 p-2.5 break-words [overflow-wrap:anywhere]">
                     <div className="font-medium line-through opacity-75">{inv.claim}</div>
-                    <div className="mt-0.5 text-amber-800">Reason: {inv.rejection_reason}</div>
+                    <div className="mt-0.5 text-amber-800">Why blocked: {inv.rejection_reason}</div>
                   </li>
                 ))}
               </ul>
             </div>
           )}
 
-          {/* Tentative Opportunities & Honest Unknowns */}
+          {/* Opportunities & Unknowns */}
           {(lead.potential_opportunities.length > 0 || lead.unknowns.length > 0) && (
             <div className="grid gap-3 md:grid-cols-2">
               {lead.potential_opportunities.length > 0 && (
                 <div className="rounded-xl border border-slate-200 bg-white p-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
                     <AlertTriangle className="h-3.5 w-3.5 text-indigo-500" />
-                    Tentative Opportunities (Inferences)
+                    Possible Outreach Angles
                   </div>
                   <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-700">
                     {lead.potential_opportunities.map((op, i) => (
@@ -332,7 +333,7 @@ export function LeadCard({
                 <div className="rounded-xl border border-slate-200 bg-white p-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800">
                     <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
-                    Honest Unknowns
+                    What We Couldn&apos;t Confirm
                   </div>
                   <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-600">
                     {lead.unknowns.map((u, i) => (
