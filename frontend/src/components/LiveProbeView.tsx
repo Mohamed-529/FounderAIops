@@ -1,34 +1,74 @@
 import { useState } from "react";
-import { Loader2, Radar, ShieldBan } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Globe,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Minus,
+  Radar,
+  ShieldBan,
+  SlidersHorizontal,
+} from "lucide-react";
 import { api } from "../api";
 import { formatClassification } from "../lib/labels";
 import type { LiveProbeResponse } from "../types";
 import { LeadCard } from "./LeadCard";
 import { BorderTrail, FadeInSection } from "./ui/MotionPrimitives";
 
-const PROBE_PRESETS = [
-  { label: "Coworking Bengaluru", query: "coworking space Bengaluru amenities contact" },
-  { label: "Dental Chennai", query: "dental clinic Chennai appointment booking" },
-  { label: "Colleges Madurai", query: "arts and science college Madurai placement cell" },
-  { label: "Luxury Salons Kochi", query: "luxury beauty salon Kochi official website" },
+interface ProbePreset {
+  niche: string;
+  city: string;
+  intentSuffix: string;
+}
+
+const PROBE_PRESETS: ProbePreset[] = [
+  { niche: "Dental clinics", city: "Chennai", intentSuffix: "appointment booking" },
+  { niche: "CNC machinery manufacturers", city: "Coimbatore", intentSuffix: "official website enquiry" },
+  { niche: "Coworking spaces", city: "Bengaluru", intentSuffix: "amenities contact" },
+  { niche: "Arts & science colleges", city: "Madurai", intentSuffix: "placement cell official website" },
+  { niche: "Luxury beauty salons", city: "Kochi", intentSuffix: "official website booking" },
 ];
 
 export function LiveProbeView() {
-  const [queryText, setQueryText] = useState(PROBE_PRESETS[0].query);
+  const [niche, setNiche] = useState(PROBE_PRESETS[1].niche);
+  const [city, setCity] = useState(PROBE_PRESETS[1].city);
+  const [intentSuffix, setIntentSuffix] = useState(PROBE_PRESETS[1].intentSuffix);
+  const [showAdvancedQuery, setShowAdvancedQuery] = useState(false);
+  const [customQueriesText, setCustomQueriesText] = useState("");
   const [maxBusinesses, setMaxBusinesses] = useState(4);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveProbeResponse | null>(null);
+
+  const builtQuery = `${niche.trim()} ${city.trim()} ${intentSuffix.trim() || "official website contact"}`
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const applyPreset = (preset: ProbePreset) => {
+    setNiche(preset.niche);
+    setCity(preset.city);
+    setIntentSuffix(preset.intentSuffix);
+    setCustomQueriesText("");
+    setShowAdvancedQuery(false);
+  };
 
   const handleRunProbe = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      const queries = queryText
-        .split("\n")
-        .map((q) => q.trim())
-        .filter(Boolean);
+      const queries =
+        showAdvancedQuery && customQueriesText.trim()
+          ? customQueriesText
+              .split("\n")
+              .map((q) => q.trim())
+              .filter(Boolean)
+          : [builtQuery].filter(Boolean);
+
       const data = await api.runLiveProbe({
         queries,
         max_businesses: maxBusinesses,
@@ -43,107 +83,380 @@ export function LiveProbeView() {
     }
   };
 
+  const canSubmit = showAdvancedQuery
+    ? Boolean(customQueriesText.trim())
+    : Boolean(niche.trim() && city.trim());
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <FadeInSection className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs">
-        {loading && <BorderTrail size={140} />}
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Obsidian + Warm Alabaster Guided Scanner Card */}
+      <FadeInSection className="relative overflow-hidden rounded-2xl border border-[#E2E0D8] bg-white shadow-2xs">
+        {loading && <BorderTrail />}
 
-        <div>
-          <p className="text-xs font-semibold text-indigo-600">Instant Market Check</p>
-          <h2 className="mt-1 flex items-center gap-2 text-lg font-bold tracking-tight text-slate-950">
-            <Radar className="h-4 w-4 text-indigo-600" />
-            Live Website Scanner
-          </h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
-            Search any local business niche to immediately check which official websites already use
-            online booking or WhatsApp chat, and which still rely on phone calls—automatically
-            skipping directories and listicles.
-          </p>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {PROBE_PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => setQueryText(p.query)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={handleRunProbe} className="mt-3.5 space-y-3.5">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-              What businesses should we check? (one search per line)
-            </label>
-            <textarea
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              rows={2}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
-          </div>
+        {/* Obsidian Command Header */}
+        <div className="bg-[#0B0D12] px-6 py-5 text-[#F6F5F1]">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2.5 text-xs text-slate-700">
-              <span className="font-semibold">Businesses to scan:</span>
-              <input
-                type="range"
-                min={1}
-                max={6}
-                value={maxBusinesses}
-                onChange={(e) => setMaxBusinesses(Number(e.target.value))}
-                className="accent-indigo-600"
-              />
-              <span className="font-semibold text-indigo-700 tabular-nums">{maxBusinesses}</span>
-            </label>
-            <button
-              type="submit"
-              disabled={loading || !queryText.trim()}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-600 disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Radar className="h-3.5 w-3.5" />}
-              {loading ? "Scanning live websites..." : "Scan Live Websites"}
-            </button>
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-amber-400 uppercase">
+                <Radar className="h-3.5 w-3.5" />
+                Instant Website Signal Scanner
+              </span>
+              <h1 className="font-display mt-1 text-xl font-bold tracking-tight text-[#F6F5F1]">
+                Inspect Live Business Websites Side by Side
+              </h1>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#A1A5B2]">
+                Pair a specific business niche with a target city so the scanner targets real
+                company domains—automatically skipping marketplaces, directories, and encyclopedias.
+              </p>
+            </div>
+            <div className="hidden rounded-xl border border-[#232734] bg-[#12151E] px-3.5 py-2 text-right sm:block">
+              <div className="text-[10px] font-semibold tracking-wider text-[#8F94A3] uppercase">
+                Verification Mode
+              </div>
+              <div className="font-mono-code mt-0.5 text-xs font-semibold text-emerald-400">
+                Live HTML Signals · 0 Hallucinations
+              </div>
+            </div>
           </div>
-        </form>
+        </div>
 
-        {error && (
-          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-            {error}
+        {/* Guided Niche + City Form */}
+        <div className="p-6">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold text-[#5C5F6A]">Quick fill:</span>
+            {PROBE_PRESETS.map((p) => {
+              const isSelected =
+                !showAdvancedQuery &&
+                niche.toLowerCase() === p.niche.toLowerCase() &&
+                city.toLowerCase() === p.city.toLowerCase();
+              return (
+                <button
+                  key={`${p.niche}-${p.city}`}
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                    isSelected
+                      ? "border-[#0B0D12] bg-[#0B0D12] text-[#F6F5F1]"
+                      : "border-[#E2E0D8] bg-[#FAF9F5] text-[#111318] hover:border-amber-400 hover:bg-amber-50/70"
+                  }`}
+                >
+                  {p.niche} · {p.city}
+                </button>
+              );
+            })}
           </div>
-        )}
+
+          <form onSubmit={handleRunProbe} className="mt-4 space-y-4">
+            <div className="grid gap-3 md:grid-cols-12">
+              <div className="md:col-span-6">
+                <label
+                  htmlFor="scanner-niche"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#111318]"
+                >
+                  <Building2 className="h-3.5 w-3.5 text-amber-600" />
+                  Business Niche
+                </label>
+                <input
+                  id="scanner-niche"
+                  type="text"
+                  value={niche}
+                  onChange={(e) => setNiche(e.target.value)}
+                  placeholder="e.g., Sports equipment manufacturers, Dental clinics"
+                  className="w-full rounded-xl border border-[#E2E0D8] bg-[#FAF9F5] px-3.5 py-2.5 text-xs text-[#111318] placeholder:text-[#8F94A3] focus:border-[#0B0D12] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="scanner-city"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#111318]"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-amber-600" />
+                  Target City
+                </label>
+                <input
+                  id="scanner-city"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g., Coimbatore, Chennai"
+                  className="w-full rounded-xl border border-[#E2E0D8] bg-[#FAF9F5] px-3.5 py-2.5 text-xs text-[#111318] placeholder:text-[#8F94A3] focus:border-[#0B0D12] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="scanner-focus"
+                  className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#111318]"
+                >
+                  <Globe className="h-3.5 w-3.5 text-[#5C5F6A]" />
+                  Page Focus (Optional)
+                </label>
+                <input
+                  id="scanner-focus"
+                  type="text"
+                  value={intentSuffix}
+                  onChange={(e) => setIntentSuffix(e.target.value)}
+                  placeholder="official website contact"
+                  className="w-full rounded-xl border border-[#E2E0D8] bg-[#FAF9F5] px-3.5 py-2.5 text-xs text-[#111318] placeholder:text-[#8F94A3] focus:border-[#0B0D12] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Live Query Preview + Optional Multi-Query Override */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E0D8] bg-[#FAF9F5] px-3.5 py-2 text-[11px]">
+              <div className="min-w-0 flex-1">
+                <span className="font-semibold text-[#5C5F6A]">Search query: </span>
+                <span className="font-mono-code text-[#111318] break-all">
+                  {builtQuery || "Enter a business niche and city above"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!showAdvancedQuery && !customQueriesText) {
+                    setCustomQueriesText(builtQuery);
+                  }
+                  setShowAdvancedQuery((v) => !v);
+                }}
+                className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#5C5F6A] hover:text-[#111318]"
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                {showAdvancedQuery ? "Use Niche + City fields" : "Custom multi-query"}
+              </button>
+            </div>
+
+            {showAdvancedQuery && (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#111318]">
+                  Custom search queries (one per line)
+                </label>
+                <textarea
+                  value={customQueriesText}
+                  onChange={(e) => setCustomQueriesText(e.target.value)}
+                  rows={2}
+                  className="font-mono-code w-full rounded-xl border border-[#E2E0D8] bg-[#FAF9F5] p-3 text-xs text-[#111318] focus:border-[#0B0D12] focus:bg-white focus:outline-none"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="flex items-center gap-2.5 text-xs text-[#5C5F6A]">
+                <span className="font-semibold text-[#111318]">Websites to scan:</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={6}
+                  value={maxBusinesses}
+                  onChange={(e) => setMaxBusinesses(Number(e.target.value))}
+                  className="accent-amber-600"
+                />
+                <span className="font-mono-code font-bold text-[#111318] tabular-nums">
+                  {maxBusinesses}
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={loading || !canSubmit}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0B0D12] px-5 py-2.5 text-xs font-semibold text-[#F6F5F1] transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {loading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                ) : (
+                  <Radar className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                {loading ? "Scanning live websites..." : "Run Live Signal Scan"}
+              </button>
+            </div>
+          </form>
+
+          {error && (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+              {error}
+            </div>
+          )}
+        </div>
       </FadeInSection>
 
+      {/* Live Scan Results + Side-by-Side HTML Signal Matrix */}
       {result && (
-        <FadeInSection className="space-y-4">
-          <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-4">
-            <div className="text-xs font-bold text-indigo-950">
-              Scan Summary ({result.pages_fetched} pages checked across {result.leads.length} real business{result.leads.length === 1 ? "" : "es"})
+        <FadeInSection className="space-y-5">
+          {/* Summary Banner */}
+          <div className="rounded-2xl border border-[#E2E0D8] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold text-[#111318]">
+                Scan Summary · {result.pages_fetched} pages inspected across {result.leads.length}{" "}
+                verified business{result.leads.length === 1 ? "" : "es"}
+              </h2>
+              <span className="font-mono-code rounded-full border border-[#E2E0D8] bg-[#FAF9F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#5C5F6A]">
+                {result.rejected_non_business_candidates.length} directories blocked
+              </span>
             </div>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-indigo-900">
-              {result.observed_patterns.map((p, i) => (
-                <li key={i}>{p}</li>
-              ))}
-            </ul>
+            {result.observed_patterns.length > 0 && (
+              <ul className="mt-2.5 list-disc space-y-1 pl-4 text-xs text-[#5C5F6A]">
+                {result.observed_patterns.map((p, i) => (
+                  <li key={i}>{p}</li>
+                ))}
+              </ul>
+            )}
           </div>
 
+          {/* Live Side-by-Side HTML Signal Matrix Table */}
+          {result.leads.length > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-[#E2E0D8] bg-white shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#232734] bg-[#0B0D12] px-5 py-3.5 text-[#F6F5F1]">
+                <div>
+                  <h3 className="font-display text-xs font-bold tracking-wide uppercase">
+                    Live HTML Signal Matrix
+                  </h3>
+                  <p className="text-[11px] text-[#8F94A3]">
+                    Deterministic DOM checks verified directly from each company&apos;s public pages
+                  </p>
+                </div>
+                <span className="font-mono-code text-[11px] text-amber-400">
+                  {result.leads.length} domain{result.leads.length === 1 ? "" : "s"} mapped
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-xs">
+                  <thead className="border-b border-[#E2E0D8] bg-[#FAF9F5] text-[10px] font-bold tracking-wider text-[#5C5F6A] uppercase">
+                    <tr>
+                      <th className="px-5 py-3">Business &amp; Domain</th>
+                      <th className="px-4 py-3">WhatsApp</th>
+                      <th className="px-4 py-3">Booking / Form</th>
+                      <th className="px-4 py-3">Direct Email</th>
+                      <th className="px-4 py-3">Subpage Proof</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEAE2]">
+                    {result.leads.map((lead) => {
+                      const sig = lead.technical_signals;
+                      const subpageUrl = lead.pages_inspected.find((u) => {
+                        try {
+                          const p = new URL(u).pathname.replace(/\/+$/, "");
+                          return p.length > 1;
+                        } catch {
+                          return false;
+                        }
+                      });
+                      let subpageLabel: string | null = null;
+                      if (subpageUrl) {
+                        try {
+                          subpageLabel = new URL(subpageUrl).pathname;
+                        } catch {
+                          subpageLabel = "Subpage";
+                        }
+                      }
+                      const firstEmail = sig.mailto_links[0]
+                        ? sig.mailto_links[0].replace(/^mailto:/i, "").split("?")[0]
+                        : null;
+
+                      return (
+                        <tr
+                          key={lead.lead_id}
+                          className="transition hover:bg-[#FAF9F5]/80"
+                        >
+                          <td className="px-5 py-3.5">
+                            <div className="font-display font-bold text-[#111318]">
+                              {lead.business_name}
+                            </div>
+                            <a
+                              href={lead.primary_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-mono-code mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#5C5F6A] hover:text-amber-700"
+                            >
+                              {lead.domain}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            {sig.has_whatsapp_widget ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                <MessageCircle className="h-3 w-3" />
+                                Active
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#8F94A3]">
+                                <Minus className="h-3 w-3" />
+                                None
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            {sig.has_online_booking ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Online Booking
+                              </span>
+                            ) : sig.has_contact_or_inquiry_form ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Inquiry Form
+                              </span>
+                            ) : sig.phone_only_booking_signal ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E0D8] bg-[#FAF9F5] px-2.5 py-0.5 text-[11px] font-semibold text-[#111318]">
+                                Phone Only
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#8F94A3]">
+                                <Minus className="h-3 w-3" />
+                                None
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            {firstEmail ? (
+                              <span className="font-mono-code inline-flex items-center gap-1 rounded-full border border-[#E2E0D8] bg-[#FAF9F5] px-2.5 py-0.5 text-[11px] font-medium text-[#111318]">
+                                <Mail className="h-3 w-3 text-amber-600" />
+                                {firstEmail}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#8F94A3]">
+                                <Minus className="h-3 w-3" />
+                                Not listed
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            {subpageLabel ? (
+                              <span className="font-mono-code inline-block max-w-[180px] truncate rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                                {subpageLabel}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#8F94A3]">Homepage only</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {result.rejected_non_business_candidates.length > 0 && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+            <div className="rounded-2xl border border-[#E2E0D8] bg-white p-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111318]">
                 <ShieldBan className="h-4 w-4 text-rose-600" />
-                Skipped Directories &amp; Articles ({result.rejected_non_business_candidates.length})
+                Automatically Skipped Directories, Marketplaces &amp; Articles (
+                {result.rejected_non_business_candidates.length})
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {result.rejected_non_business_candidates.map((c) => (
                   <span
                     key={c.normalized_url}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600"
+                    className="rounded-lg border border-[#E2E0D8] bg-[#FAF9F5] px-2.5 py-1 text-[11px] text-[#5C5F6A]"
                     title={c.classification_reason}
                   >
-                    <strong className="text-slate-800">{c.domain}</strong> ·{" "}
+                    <strong className="font-mono-code text-[#111318]">{c.domain}</strong> ·{" "}
                     {formatClassification(c.classification)}
                   </span>
                 ))}

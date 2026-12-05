@@ -264,9 +264,9 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Clean SaaS Header (Zero Dev Telemetry Jargon) */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+    <div className="min-h-screen bg-[#F6F5F1] text-[#111318]">
+      {/* High-Craft Obsidian Command Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#232734] bg-[#0B0D12]/95 text-[#F6F5F1] backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           {/* Brand */}
           <button
@@ -274,21 +274,25 @@ export default function App() {
             onClick={() => setPage("overview")}
             className="flex items-center gap-2.5 text-left"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-white">
-              <Sparkles className="h-4 w-4 text-indigo-300" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/35 bg-[#12151E]">
+              <Sparkles className="h-4 w-4 text-amber-400" />
             </div>
             <div>
-              <div className="text-sm font-bold tracking-tight text-slate-950">FounderOps</div>
-              <div className="text-[11px] text-slate-500">
-                {profile.productName.trim() ? `${profile.productName.trim()} Workspace` : "Signal-to-Decision"}
+              <div className="font-display text-sm font-bold tracking-tight text-[#F6F5F1]">
+                FounderOps
+              </div>
+              <div className="text-[11px] text-[#8F94A3]">
+                {profile.productName.trim()
+                  ? `${profile.productName.trim()} Command`
+                  : "Signal-to-Decision"}
               </div>
             </div>
           </button>
 
-          {/* 3 Clean Human Product Tabs */}
+          {/* 3 Editorial Product Tabs */}
           <nav
             aria-label="Primary navigation"
-            className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/75 p-1 text-xs font-semibold"
+            className="flex items-center gap-1 rounded-xl border border-[#232734] bg-[#12151E] p-1 text-xs font-semibold"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -299,31 +303,31 @@ export default function App() {
                   type="button"
                   onClick={() => setPage(item.id)}
                   className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
-                    isActive ? "text-slate-950" : "text-slate-600 hover:text-slate-950"
+                    isActive ? "text-[#F6F5F1]" : "text-[#8F94A3] hover:text-[#F6F5F1]"
                   }`}
                 >
-                  {isActive && <AnimatedTabIndicator layoutId="primary-page-tab" />}
-                  <Icon className={`h-3.5 w-3.5 ${isActive ? "text-indigo-600" : ""}`} />
+                  {isActive && <AnimatedTabIndicator layoutId="primary-page-tab" dark />}
+                  <Icon className={`h-3.5 w-3.5 ${isActive ? "text-amber-400" : ""}`} />
                   <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Minimal Live Indicator + Judge/Tech Inspector Drawer Trigger */}
+          {/* Live Status + Judge/Tech Inspector Trigger */}
           <div className="flex items-center gap-2.5 text-xs">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
                 health
-                  ? "bg-emerald-50 text-emerald-800"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                   : healthLoading
-                    ? "bg-slate-100 text-slate-600"
-                    : "bg-rose-50 text-rose-700"
+                    ? "border-[#232734] bg-[#12151E] text-[#8F94A3]"
+                    : "border-rose-500/30 bg-rose-500/10 text-rose-300"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  health ? "bg-emerald-500" : healthLoading ? "bg-slate-400" : "bg-rose-500"
+                  health ? "bg-emerald-400" : healthLoading ? "bg-[#8F94A3]" : "bg-rose-400"
                 }`}
               />
               {health ? "Live" : healthLoading ? "Connecting" : "Offline"}
@@ -332,10 +336,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setInspectorOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#232734] bg-[#12151E] px-2.5 py-1.5 text-[11px] font-semibold text-[#C8CBD4] transition hover:border-amber-500/40 hover:text-[#F6F5F1]"
               title="Open technical telemetry, API routes, and judge audit inspector"
             >
-              <Sliders className="h-3.5 w-3.5" />
+              <Sliders className="h-3.5 w-3.5 text-amber-400" />
               Tech Inspector
             </button>
           </div>
@@ -365,9 +369,10 @@ export default function App() {
         {page === "workbench" && (
           <FadeInSection>
             {profile.name.trim() && (
-              <div className="mb-4 flex items-center justify-between text-xs text-slate-500">
+              <div className="mb-4 flex items-center justify-between text-xs text-[#5C5F6A]">
                 <span>
-                  Workspace for <strong className="text-slate-900">{profile.name.trim()}</strong>
+                  Command workspace for{" "}
+                  <strong className="text-[#111318]">{profile.name.trim()}</strong>
                   {profile.productName.trim() ? ` · ${profile.productName.trim()}` : ""}
                 </span>
               </div>
@@ -389,37 +394,37 @@ export default function App() {
                 />
 
                 {/* Saved Missions */}
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
+                <div className="rounded-2xl border border-[#E2E0D8] bg-white p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-xs font-semibold text-slate-700">
+                    <h2 className="font-display text-xs font-bold tracking-wide text-[#111318] uppercase">
                       Recent Missions ({missions.length})
                     </h2>
                   </div>
 
                   {missions.length === 0 ? (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#5C5F6A]">
                       No missions yet. Describe your target market above to start.
                     </p>
                   ) : (
-                    <div className="max-h-[320px] space-y-2 overflow-y-auto pr-0.5">
+                    <div className="max-h-[340px] space-y-2 overflow-y-auto pr-0.5">
                       {missions.map((m) => {
                         const active = activeMission?.mission_id === m.mission_id;
                         const dotColor =
                           m.status === "COMPLETED"
                             ? "bg-emerald-500"
                             : m.status === "AWAITING_FOUNDER_DECISION"
-                              ? "bg-indigo-500"
+                              ? "bg-amber-500"
                               : m.status === "FAILED"
                                 ? "bg-rose-500"
-                                : "bg-slate-400";
+                                : "bg-[#8F94A3]";
 
                         return (
                           <div
                             key={m.mission_id}
                             className={`group flex items-start justify-between gap-2 rounded-xl border p-3 transition ${
                               active
-                                ? "border-indigo-500 bg-indigo-50/45"
-                                : "border-slate-200/80 bg-white hover:border-slate-300"
+                                ? "border-[#0B0D12] bg-[#FAF9F5] shadow-2xs"
+                                : "border-[#E2E0D8] bg-white hover:border-[#C5C2B7]"
                             }`}
                           >
                             <button
@@ -427,16 +432,16 @@ export default function App() {
                               onClick={() => selectMission(m.mission_id)}
                               className="min-w-0 flex-1 text-left"
                             >
-                              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#5C5F6A]">
                                 <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
                                 <span className="truncate">{formatMissionStatus(m.status)}</span>
                               </div>
-                              <div className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-slate-950">
+                              <div className="mt-1 line-clamp-2 text-xs font-semibold leading-snug text-[#111318]">
                                 {m.founder_input}
                               </div>
-                              <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-500 tabular-nums">
+                              <div className="font-mono-code mt-1.5 flex items-center gap-2 text-[11px] text-[#5C5F6A] tabular-nums">
                                 <span>{m.leads_count} prospects</span>
-                                <span className="text-slate-300">·</span>
+                                <span className="text-[#D4D1C7]">·</span>
                                 <span>{m.drafts_count} drafts</span>
                               </div>
                             </button>
@@ -444,7 +449,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => handleDeleteMission(m.mission_id)}
-                              className="shrink-0 rounded-lg p-1.5 text-slate-400 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
+                              className="shrink-0 rounded-lg p-1.5 text-[#8F94A3] opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
                               title="Delete mission"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -467,44 +472,45 @@ export default function App() {
                 )}
 
                 {loadingMission ? (
-                  <div className="flex items-center justify-center rounded-2xl border border-slate-200 bg-white p-14 text-xs text-slate-500">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
-                    Loading mission...
+                  <div className="flex items-center justify-center rounded-2xl border border-[#E2E0D8] bg-white p-14 text-xs text-[#5C5F6A]">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-600" />
+                    Loading mission brief...
                   </div>
                 ) : !activeMission ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-                    <Sparkles className="mx-auto h-7 w-7 text-indigo-500" />
-                    <h2 className="mt-3 text-sm font-bold text-slate-950">
-                      Select a Recent Mission or Start a New Search
+                  <div className="rounded-2xl border border-dashed border-[#CFCBC0] bg-white p-12 text-center">
+                    <Sparkles className="mx-auto h-7 w-7 text-amber-600" />
+                    <h2 className="font-display mt-3 text-base font-bold text-[#111318]">
+                      Select a Recent Mission or Launch a New Search
                     </h2>
-                    <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-600">
-                      Choose a saved mission on the left or describe your target customer to verify
-                      real business websites before writing outreach.
+                    <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#5C5F6A]">
+                      Choose a saved mission on the left or describe your offer, ideal customer, and
+                      city to verify real business websites before drafting outreach.
                     </p>
                   </div>
                 ) : (
                   <>
+                    {/* Compact Single-Row Obsidian Progress Rail + Stage Timings Popover */}
                     <PipelineStepper
                       status={activeMission.status}
                       telemetry={activeMission.telemetry}
                     />
 
                     {activeMission.status === "CREATED" && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-                        <div className="text-xs text-slate-700">
-                          Mission created. Start research to inspect real websites and review
-                          positioning options.
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E0D8] bg-white p-4">
+                        <div className="text-xs text-[#5C5F6A]">
+                          Mission created. Start research to inspect live websites and review
+                          counterfactual positioning options.
                         </div>
                         <button
                           type="button"
                           disabled={busyAction !== null}
                           onClick={() => handleRunExisting(activeMission.mission_id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B0D12] px-4 py-2 text-xs font-semibold text-[#F6F5F1] transition hover:bg-amber-600 disabled:opacity-50"
                         >
                           {busyAction === "run" ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           ) : (
-                            <Play className="h-3.5 w-3.5" />
+                            <Play className="h-3.5 w-3.5 text-amber-400" />
                           )}
                           Start Research
                         </button>
@@ -517,9 +523,11 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Clean Linear-Style Underline Workspace Tabs + Shareable Exports */}
-                    {(activeMission.checkpoint || activeMission.leads.length > 0 || activeMission.audit_report) && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
+                    {/* Clean Underline Workspace Tabs + Shareable Exports */}
+                    {(activeMission.checkpoint ||
+                      activeMission.leads.length > 0 ||
+                      activeMission.audit_report) && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E0D8]">
                         <div className="-mb-px flex flex-wrap items-center gap-1">
                           {(
                             [
@@ -528,7 +536,9 @@ export default function App() {
                                 label: "Your Decision",
                                 icon: Hand,
                                 badge:
-                                  activeMission.status === "AWAITING_FOUNDER_DECISION" ? "Action" : null,
+                                  activeMission.status === "AWAITING_FOUNDER_DECISION"
+                                    ? "Action"
+                                    : null,
                                 disabled: !activeMission.checkpoint,
                               },
                               {
@@ -564,18 +574,22 @@ export default function App() {
                                 onClick={() => setMissionTab(item.id)}
                                 className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${
                                   isActive
-                                    ? "border-indigo-600 text-slate-950"
-                                    : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900"
+                                    ? "border-[#0B0D12] text-[#111318]"
+                                    : "border-transparent text-[#5C5F6A] hover:border-[#CFCBC0] hover:text-[#111318]"
                                 }`}
                               >
-                                <Icon className={`h-3.5 w-3.5 ${isActive ? "text-indigo-600" : "text-slate-400"}`} />
+                                <Icon
+                                  className={`h-3.5 w-3.5 ${
+                                    isActive ? "text-amber-600" : "text-[#8F94A3]"
+                                  }`}
+                                />
                                 <span>{item.label}</span>
                                 {item.badge && (
                                   <span
-                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                    className={`font-mono-code rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                                       isActive
-                                        ? "bg-indigo-600 text-white"
-                                        : "bg-slate-100 text-slate-600"
+                                        ? "bg-[#0B0D12] text-amber-400"
+                                        : "bg-[#EAE7DE] text-[#5C5F6A]"
                                     }`}
                                   >
                                     {item.badge}
@@ -590,19 +604,19 @@ export default function App() {
                           <a
                             href={api.exportMarkdownUrl(activeMission.mission_id)}
                             download
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E0D8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111318] transition hover:border-[#0B0D12]"
                             title="Download shareable founder summary"
                           >
-                            <FileText className="h-3.5 w-3.5" />
+                            <FileText className="h-3.5 w-3.5 text-amber-600" />
                             Export Brief
                           </a>
                           <a
                             href={api.exportJsonUrl(activeMission.mission_id)}
                             download
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E0D8] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111318] transition hover:border-[#0B0D12]"
                             title="Download full verified dataset"
                           >
-                            <Download className="h-3.5 w-3.5" />
+                            <Download className="h-3.5 w-3.5 text-[#5C5F6A]" />
                             Data (.json)
                           </a>
                         </div>
@@ -623,6 +637,7 @@ export default function App() {
                     {missionTab === "drafts" && (
                       <OutreachDraftsPanel
                         drafts={activeMission.outreach_drafts}
+                        leads={activeMission.leads}
                         founderProfile={profile}
                       />
                     )}
@@ -640,7 +655,7 @@ export default function App() {
                                 ],
                                 [
                                   "DISQUALIFIED",
-                                  `Already Automated (${activeMission.leads.filter((l) => l.qualification_status === "DISQUALIFIED").length})`,
+                                  `Not a Fit (${activeMission.leads.filter((l) => l.qualification_status === "DISQUALIFIED").length})`,
                                 ],
                                 [
                                   "INSUFFICIENT_EVIDENCE",
@@ -658,8 +673,8 @@ export default function App() {
                                 onClick={() => setLeadFilter(key)}
                                 className={`rounded-lg border px-2.5 py-1 transition ${
                                   leadFilter === key
-                                    ? "border-slate-950 bg-slate-950 text-white"
-                                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                    ? "border-[#0B0D12] bg-[#0B0D12] text-[#F6F5F1]"
+                                    : "border-[#E2E0D8] bg-white text-[#5C5F6A] hover:border-[#CFCBC0] hover:text-[#111318]"
                                 }`}
                               >
                                 {label}
@@ -671,7 +686,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setExpandAllLeads((v) => !v)}
-                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                              className="rounded-lg border border-[#E2E0D8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5C5F6A] transition hover:border-[#0B0D12] hover:text-[#111318]"
                             >
                               {expandAllLeads ? "Collapse All" : "Expand All Proof"}
                             </button>
@@ -679,24 +694,25 @@ export default function App() {
                         </div>
 
                         {leadFilter === "REJECTED" ? (
-                          <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-                            <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                          <div className="rounded-2xl border border-[#E2E0D8] bg-white p-4">
+                            <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#111318]">
                               <ShieldBan className="h-4 w-4 text-rose-600" />
-                              Automatically Skipped Directories &amp; Articles ({activeMission.rejected_candidates.length})
+                              Automatically Skipped Directories &amp; Articles (
+                              {activeMission.rejected_candidates.length})
                             </div>
                             {activeMission.rejected_candidates.length === 0 ? (
-                              <p className="text-xs text-slate-500">None skipped in this run.</p>
+                              <p className="text-xs text-[#5C5F6A]">None skipped in this run.</p>
                             ) : (
-                              <ul className="divide-y divide-slate-100 text-xs">
+                              <ul className="divide-y divide-[#ECEAE2] text-xs">
                                 {activeMission.rejected_candidates.map((c) => (
                                   <li key={c.normalized_url} className="py-2.5">
-                                    <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-                                      <span>{c.domain}</span>
-                                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                                    <div className="flex flex-wrap items-center gap-2 font-semibold text-[#111318]">
+                                      <span className="font-mono-code">{c.domain}</span>
+                                      <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
                                         {formatClassification(c.classification)}
                                       </span>
                                     </div>
-                                    <div className="mt-0.5 text-[11px] text-slate-500 break-all">
+                                    <div className="mt-0.5 text-[11px] text-[#5C5F6A] break-all">
                                       {c.classification_reason}
                                     </div>
                                   </li>

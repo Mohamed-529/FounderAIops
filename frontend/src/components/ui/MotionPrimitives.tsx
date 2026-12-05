@@ -1,6 +1,6 @@
 /**
  * Motion Primitives (MIT — powered by `motion/react`).
- * Purposeful, restrained animation primitives: TextEffect, AnimatedNumber, BorderTrail, FadeIn, AnimatedTabPill.
+ * GPU-composited transform & opacity animations only; honors prefers-reduced-motion.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { animate, motion } from "motion/react";
@@ -17,15 +17,15 @@ export function TextEffect({
 }) {
   const words = children.split(" ");
   return (
-    <span className={cn("inline-flex flex-wrap gap-x-[0.28em]", className)}>
+    <span className={cn("inline-flex flex-wrap gap-x-[0.24em]", className)}>
       {words.map((word, idx) => (
         <motion.span
           key={`${word}-${idx}`}
-          initial={{ opacity: 0, y: 8, filter: "blur(4px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{
-            duration: 0.34,
-            delay: delay + idx * 0.035,
+            duration: 0.32,
+            delay: delay + idx * 0.03,
             ease: [0.22, 1, 0.36, 1],
           }}
           className="inline-block"
@@ -50,7 +50,7 @@ export function AnimatedNumber({
 
   useEffect(() => {
     const controls = animate(0, value, {
-      duration: 0.65,
+      duration: 0.6,
       ease: [0.22, 1, 0.36, 1],
       onUpdate: (latest) => setDisplay(Math.round(latest)),
     });
@@ -65,25 +65,19 @@ export function AnimatedNumber({
   );
 }
 
-export function BorderTrail({
-  className,
-  size = 80,
-}: {
-  className?: string;
-  size?: number;
-}) {
+export function BorderTrail({ className }: { className?: string }) {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
       <motion.div
         aria-hidden="true"
         className={cn(
-          "absolute -top-px left-0 h-[2px] bg-gradient-to-r from-transparent via-indigo-500 to-transparent",
+          "absolute top-0 left-0 h-[2px] w-28 bg-gradient-to-r from-transparent via-amber-500 to-transparent",
           className
         )}
-        style={{ width: size }}
-        animate={{ left: ["-20%", "110%"] }}
+        initial={{ x: "-100%" }}
+        animate={{ x: "520%" }}
         transition={{
-          duration: 3.6,
+          duration: 2.6,
           repeat: Infinity,
           ease: "linear",
         }}
@@ -103,9 +97,9 @@ export function FadeInSection({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.32, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.3, delay, ease: [0.22, 1, 0.36, 1] }}
       className={className}
     >
       {children}
@@ -113,12 +107,23 @@ export function FadeInSection({
   );
 }
 
-export function AnimatedTabIndicator({ layoutId }: { layoutId: string }) {
+export function AnimatedTabIndicator({
+  layoutId,
+  dark = false,
+}: {
+  layoutId: string;
+  dark?: boolean;
+}) {
   return (
     <motion.span
       layoutId={layoutId}
-      transition={{ type: "spring", stiffness: 460, damping: 34 }}
-      className="absolute inset-0 -z-10 rounded-lg bg-white shadow-xs ring-1 ring-slate-200/80"
+      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+      className={cn(
+        "absolute inset-0 -z-10 rounded-lg",
+        dark
+          ? "bg-[#1C2030] ring-1 ring-white/10"
+          : "bg-[#0B0D12]"
+      )}
     />
   );
 }
