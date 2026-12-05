@@ -43,15 +43,24 @@ def build_audit_report(mission: MissionRun) -> AuditReport:
     if not no_unverified_claims:
         notes.append(f"Found {unverified_leaks} observation(s) without valid deterministic provenance.")
 
-    # 3. No false disqualifications: every DISQUALIFIED lead must have explicit factual disqualification reasons
+    # 3. No false disqualifications & strict consistency:
+    #    - Every DISQUALIFIED lead must have explicit factual disqualification reasons
+    #    - No QUALIFIED lead may carry populated disqualification_reasons
     false_disq = [
         l.business_name
         for l in mission.leads
         if l.qualification_status == QualificationStatus.DISQUALIFIED and not l.disqualification_reasons
     ]
-    no_false_disqualifications = len(false_disq) == 0
-    if not no_false_disqualifications:
+    contradictory_qual = [
+        l.business_name
+        for l in mission.leads
+        if l.qualification_status == QualificationStatus.QUALIFIED and bool(l.disqualification_reasons)
+    ]
+    no_false_disqualifications = len(false_disq) == 0 and len(contradictory_qual) == 0
+    if false_disq:
         notes.append(f"DISQUALIFIED leads missing factual reasons: {', '.join(false_disq)}")
+    if contradictory_qual:
+        notes.append(f"QUALIFIED leads carrying disqualification reasons: {', '.join(contradictory_qual)}")
 
     # 4. Evidence-driven trade-off: checkpoint exists and cites observed run patterns
     evidence_driven_tradeoff = bool(

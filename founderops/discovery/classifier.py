@@ -104,6 +104,8 @@ AGGREGATOR_DOMAINS: set[str] = {
     "proptiger.com",
     # B2B supplier, exporter & company directories
     "exportersindia.com",
+    "aajjo.com",
+    "truso.co.in",
     "alibaba.com",
     "globalsources.com",
     "zaubacorp.com",
@@ -142,6 +144,19 @@ SOCIAL_OR_GENERIC_DOMAINS: set[str] = {
     "play.google.com",
     "apps.apple.com",
     "github.com",
+}
+
+DEMO_HOSTING_DOMAINS: set[str] = {
+    "vercel.app",
+    "netlify.app",
+    "github.io",
+    "onrender.com",
+    "herokuapp.com",
+    "pages.dev",
+    "web.app",
+    "firebaseapp.com",
+    "glitch.me",
+    "replit.app",
 }
 
 LISTICLE_PATH_PATTERNS = re.compile(
@@ -219,6 +234,12 @@ def classify_candidate(
         return (
             DomainClassification.AGGREGATOR_OR_DIRECTORY,
             f"Domain '{domain}' is a known directory, aggregator, or job portal.",
+        )
+
+    if _domain_matches(domain, DEMO_HOSTING_DOMAINS):
+        return (
+            DomainClassification.SOCIAL_OR_GENERIC,
+            f"Domain '{domain}' is a free/demo hosting subdomain, not a verified custom business domain.",
         )
 
     if _domain_matches(domain, SOCIAL_OR_GENERIC_DOMAINS):

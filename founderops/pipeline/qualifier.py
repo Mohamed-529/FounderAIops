@@ -27,9 +27,21 @@ from founderops.models import (
 )
 
 
+def _apply_disqualified(lead: LeadEvaluation, reasons: list[str]) -> LeadEvaluation:
+    lead.disqualification_reasons = [r.strip() for r in reasons if r and r.strip()]
+    lead.qualification_status = QualificationStatus.DISQUALIFIED
+    lead.evidence_confidence = "HIGH"
+    lead.signal_strength = "STRONG"
+    lead.opportunity_fit = "POOR_FIT"
+    lead.priority_tier = PriorityTier.DO_NOT_PURSUE
+    if not lead.rationale and lead.disqualification_reasons:
+        lead.rationale = lead.disqualification_reasons[0]
+    return lead
+
+
 def _qualify_booking_automation(lead: LeadEvaluation, substantive_obs: list) -> LeadEvaluation:
     sig = lead.technical_signals
-    reasons = list(lead.disqualification_reasons)
+    reasons = [r.strip() for r in lead.disqualification_reasons if r and r.strip()]
 
     # 1. Hard factual disqualification: active WhatsApp widget/link AND active online booking
     if sig.has_whatsapp_widget and sig.has_online_booking:
@@ -49,16 +61,11 @@ def _qualify_booking_automation(lead: LeadEvaluation, substantive_obs: list) -> 
         )
         if factual_reason not in reasons:
             reasons.insert(0, factual_reason)
+        return _apply_disqualified(lead, reasons)
 
-        lead.disqualification_reasons = reasons
-        lead.qualification_status = QualificationStatus.DISQUALIFIED
-        lead.evidence_confidence = "HIGH"
-        lead.signal_strength = "STRONG"
-        lead.opportunity_fit = "POOR_FIT"
-        lead.priority_tier = PriorityTier.DO_NOT_PURSUE
-        if not lead.rationale:
-            lead.rationale = factual_reason
-        return lead
+    # 1b. Strict consistency: any verified Stage 4 disqualification reason (wrong city, demo site, marketplace, non-fit)
+    if reasons:
+        return _apply_disqualified(lead, reasons)
 
     # 2. Honest insufficient evidence
     if (sig.js_shell_suspected and not substantive_obs) or (
@@ -137,7 +144,7 @@ def _qualify_booking_automation(lead: LeadEvaluation, substantive_obs: list) -> 
 
 def _qualify_website_upgrade(lead: LeadEvaluation, substantive_obs: list) -> LeadEvaluation:
     sig = lead.technical_signals
-    reasons = list(lead.disqualification_reasons)
+    reasons = [r.strip() for r in lead.disqualification_reasons if r and r.strip()]
 
     # 1. Factual disqualification: modern dynamic stack / active e-commerce or online booking portal already deployed
     if sig.has_ecommerce_or_portal and (sig.js_shell_suspected or sig.has_online_booking):
@@ -146,14 +153,11 @@ def _qualify_website_upgrade(lead: LeadEvaluation, substantive_obs: list) -> Lea
         )
         if factual_reason not in reasons:
             reasons.insert(0, factual_reason)
-        lead.disqualification_reasons = reasons
-        lead.qualification_status = QualificationStatus.DISQUALIFIED
-        lead.evidence_confidence = "HIGH"
-        lead.signal_strength = "STRONG"
-        lead.opportunity_fit = "POOR_FIT"
-        lead.priority_tier = PriorityTier.DO_NOT_PURSUE
-        lead.rationale = lead.rationale or factual_reason
-        return lead
+        return _apply_disqualified(lead, reasons)
+
+    # 1b. Strict consistency: any verified Stage 4 disqualification reason (marketplace, wrong geography, demo site, etc.)
+    if reasons:
+        return _apply_disqualified(lead, reasons)
 
     # 2. Honest insufficient evidence
     if not substantive_obs and not sig.tel_links and not sig.mailto_links and not sig.has_contact_or_inquiry_form:
@@ -200,15 +204,22 @@ def _qualify_non_software_b2b(lead: LeadEvaluation, substantive_obs: list) -> Le
 
     # Clear any booking/WhatsApp-based disqualification notes if an LLM mistakenly echoed software criteria
     filtered_disq = [
-        r
+        r.strip()
         for r in lead.disqualification_reasons
-        if not (
+        if r
+        and r.strip()
+        and not (
             ("whatsapp" in r.lower() or "booking" in r.lower() or "calendly" in r.lower())
             and "competitor" not in r.lower()
             and "already supplies" not in r.lower()
         )
     ]
     lead.disqualification_reasons = filtered_disq
+
+    # 0. Strict consistency: if substantive non-fit disqualification reasons remain (wrong city, academic/mock site,
+    #    multi-vendor marketplace, direct competitor), strictly force DISQUALIFIED (never QUALIFIED!).
+    if filtered_disq:
+        return _apply_disqualified(lead, filtered_disq)
 
     # 1. Honest insufficient evidence: JS shell or empty site with no verified facts & no contact channels
     if (sig.js_shell_suspected and not page_text_obs and not has_any_contact_channel) or (
