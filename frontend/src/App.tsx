@@ -15,7 +15,6 @@ import {
   ShieldBan,
   ShieldCheck,
   Sliders,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { api } from "./api";
@@ -29,6 +28,12 @@ import { LiveProbeView } from "./components/LiveProbeView";
 import { OutreachDraftsPanel } from "./components/OutreachDraftsPanel";
 import { PipelineStepper } from "./components/PipelineStepper";
 import { KokonutPromptBox } from "./components/ui/KokonutPromptBox";
+import { BrandLogo } from "./components/ui/BrandLogo";
+import { EditorialCursor } from "./components/ui/EditorialCursor";
+import {
+  HomeReloadSkeleton,
+  WorkspaceMissionSkeleton,
+} from "./components/ui/EditorialSkeletons";
 import { AnimatedTabIndicator, FadeInSection } from "./components/ui/MotionPrimitives";
 import { OverviewPage, type FounderProfile } from "./pages/OverviewPage";
 
@@ -62,6 +67,7 @@ export default function App() {
   const [profile, setProfile] = useState<FounderProfile>(loadFounderProfile);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
+  const [bootSkeleton, setBootSkeleton] = useState(true);
   const [healthError, setHealthError] = useState<string | null>(null);
 
   const [missions, setMissions] = useState<MissionSummary[]>([]);
@@ -120,7 +126,11 @@ export default function App() {
   };
 
   useEffect(() => {
+    const minSkeletonTimer = window.setTimeout(() => {
+      setBootSkeleton(false);
+    }, 520);
     refreshSystem(true);
+    return () => window.clearTimeout(minSkeletonTimer);
   }, []);
 
   useEffect(() => {
@@ -266,19 +276,18 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+    <EditorialCursor />
     <div className="min-h-screen bg-[#F6F5F1] text-[#111318]">
       {/* High-Craft Obsidian Command Bar */}
       <header className="sticky top-0 z-30 border-b border-[#232734] bg-[#0B0D12]/95 text-[#F6F5F1] backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          {/* Brand */}
+          {/* Unique FounderOps Brand Monogram */}
           <button
             type="button"
             onClick={() => setPage("overview")}
             className="flex items-center gap-2.5 text-left"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/35 bg-[#12151E]">
-              <Sparkles className="h-4 w-4 text-amber-400" />
-            </div>
+            <BrandLogo size="md" />
             <div>
               <div className="font-display text-sm font-bold tracking-tight text-[#F6F5F1]">
                 FounderOps
@@ -356,15 +365,18 @@ export default function App() {
           </div>
         )}
 
-        {page === "overview" && (
-          <OverviewPage
-            profile={profile}
-            onUpdateProfile={updateProfile}
-            missions={missions}
-            onOpenWorkbench={handleOpenWorkbench}
-            onOpenProbe={() => setPage("probe")}
-          />
-        )}
+        {page === "overview" &&
+          (bootSkeleton || healthLoading ? (
+            <HomeReloadSkeleton />
+          ) : (
+            <OverviewPage
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              missions={missions}
+              onOpenWorkbench={handleOpenWorkbench}
+              onOpenProbe={() => setPage("probe")}
+            />
+          ))}
 
         {page === "probe" && <LiveProbeView />}
 
@@ -423,7 +435,7 @@ export default function App() {
                         return (
                           <div
                             key={m.mission_id}
-                            className={`group flex items-start justify-between gap-2 rounded-xl border p-3 transition ${
+                            className={`cursor-glow group flex items-start justify-between gap-2 rounded-xl border p-3 transition ${
                               active
                                 ? "border-[#0B0D12] bg-[#FAF9F5] shadow-2xs"
                                 : "border-[#E2E0D8] bg-white hover:border-[#C5C2B7]"
@@ -474,14 +486,13 @@ export default function App() {
                 )}
 
                 {loadingMission ? (
-                  <div className="flex items-center justify-center rounded-2xl border border-[#E2E0D8] bg-white p-14 text-xs text-[#5C5F6A]">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-600" />
-                    Loading mission brief...
-                  </div>
+                  <WorkspaceMissionSkeleton />
                 ) : !activeMission ? (
-                  <div className="rounded-2xl border border-dashed border-[#CFCBC0] bg-white p-12 text-center">
-                    <Sparkles className="mx-auto h-7 w-7 text-amber-600" />
-                    <h2 className="font-display mt-3 text-base font-bold text-[#111318]">
+                  <div className="cursor-glow rounded-2xl border border-dashed border-[#CFCBC0] bg-white p-12 text-center">
+                    <div className="flex justify-center">
+                      <BrandLogo size="lg" />
+                    </div>
+                    <h2 className="font-display mt-3.5 text-base font-bold text-[#111318]">
                       Select a Recent Mission or Launch a New Search
                     </h2>
                     <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#5C5F6A]">

@@ -17,6 +17,7 @@ import { api } from "../api";
 import { formatClassification } from "../lib/labels";
 import type { LiveProbeResponse } from "../types";
 import { LeadCard } from "./LeadCard";
+import { ScannerMatrixSkeleton } from "./ui/EditorialSkeletons";
 import { HtmlLaserScanCard, type LaserScanLine } from "./ui/HtmlLaserScanCard";
 import { BorderTrail, FadeInSection } from "./ui/MotionPrimitives";
 
@@ -194,7 +195,7 @@ export function LiveProbeView() {
                   key={`${p.niche}-${p.city}`}
                   type="button"
                   onClick={() => applyPreset(p)}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  className={`cursor-glow rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
                     isSelected
                       ? "border-[#0B0D12] bg-[#0B0D12] text-[#F6F5F1]"
                       : "border-[#E2E0D8] bg-[#FAF9F5] text-[#111318] hover:border-amber-400 hover:bg-amber-50/70"
@@ -363,8 +364,11 @@ export function LiveProbeView() {
         </div>
       </FadeInSection>
 
+      {/* Shimmer Matrix Skeleton while scanning live websites */}
+      {loading && <ScannerMatrixSkeleton />}
+
       {/* Live Scan Results + Side-by-Side HTML Signal Matrix */}
-      {result && (
+      {!loading && result && (
         <FadeInSection className="space-y-5">
           {/* Summary Banner */}
           <div className="rounded-2xl border border-[#E2E0D8] bg-white p-5">

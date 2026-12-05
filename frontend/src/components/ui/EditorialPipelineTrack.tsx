@@ -153,9 +153,9 @@ export function EditorialPipelineTrack() {
                   key={stage.id}
                   type="button"
                   onClick={() => setActiveId(stage.id)}
-                  className={`relative z-10 flex flex-1 flex-col items-start rounded-xl px-3 py-2.5 text-left transition-colors ${
+                  className={`cursor-glow relative z-10 flex flex-1 flex-col items-start rounded-xl px-3 py-2.5 text-left transition-colors ${
                     isActive
-                      ? "text-[#F6F5F1]"
+                      ? "cursor-glow-dark text-[#F6F5F1]"
                       : isGate
                         ? "bg-amber-50/75 text-amber-950 hover:bg-amber-100/70"
                         : "text-[#111318] hover:bg-[#F6F5F1]"

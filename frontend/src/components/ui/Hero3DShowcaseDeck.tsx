@@ -61,6 +61,26 @@ const SLIDES: EditorialSlide[] = [
     kenBurnsFrom: { scale: 1.06, x: "-1.5%", y: "0.5%" },
     kenBurnsTo: { scale: 1.13, x: "1%", y: "-1%" },
   },
+  {
+    id: "grounded-outreach",
+    image: "/hero/hero-5.jpg",
+    alt: "Sculpted gold nib tracing glowing emerald and amber light threads onto dark glass",
+    headline: "Citation-backed outreach.",
+    accentWord: "Drafted, never spammed.",
+    caption: "Every email cites verified website evidence and waits for your sign-off.",
+    kenBurnsFrom: { scale: 1.05, x: "1%", y: "1%" },
+    kenBurnsTo: { scale: 1.13, x: "-1%", y: "-1%" },
+  },
+  {
+    id: "five-guarantees",
+    image: "/hero/hero-6.jpg",
+    alt: "Five emerald smoked glass monoliths casting parallel luminous reflections on slate",
+    headline: "Five guarantees.",
+    accentWord: "Proven on every run.",
+    caption: "Real entities, exact quotes, honest skips, and auditable strategy.",
+    kenBurnsFrom: { scale: 1.03, x: "0%", y: "0.5%" },
+    kenBurnsTo: { scale: 1.1, x: "0%", y: "-1%" },
+  },
 ];
 
 export function Hero3DShowcaseDeck() {
@@ -100,7 +120,7 @@ export function Hero3DShowcaseDeck() {
         }
       }}
       aria-label={`${slide.headline} ${slide.accentWord}. Click for next visual.`}
-      className="group relative h-[340px] w-full cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#08090D] shadow-2xl select-none focus:outline-none focus:ring-2 focus:ring-amber-400/50"
+      className="cursor-glow cursor-glow-dark group relative h-[340px] w-full cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#08090D] shadow-2xl select-none focus:outline-none focus:ring-2 focus:ring-amber-400/50"
       style={{ perspective: 1200 }}
     >
       {/* Living 3D Crossfading Studio Visuals (Ken Burns GIF-like Motion) */}

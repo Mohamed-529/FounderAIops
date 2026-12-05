@@ -1,7 +1,8 @@
 /**
  * Obsidian & Warm Alabaster Mission Launcher Box.
  */
-import { ArrowUpRight, Loader2, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowUpRight, Loader2, SlidersHorizontal } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 import { BorderTrail } from "./MotionPrimitives";
 
 interface Props {
@@ -52,9 +53,7 @@ export function KokonutPromptBox({
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#0B0D12] text-amber-400">
-            <Sparkles className="h-3.5 w-3.5" />
-          </span>
+          <BrandLogo size="sm" />
           <span className="font-display text-xs font-bold tracking-tight text-[#111318]">
             New Mission
           </span>

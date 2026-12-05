@@ -228,9 +228,9 @@ export function OutreachDraftsPanel({ drafts, leads = [], founderProfile }: Prop
                 key={draft.lead_id}
                 type="button"
                 onClick={() => setSelectedLeadId(draft.lead_id)}
-                className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                className={`cursor-glow w-full rounded-2xl border p-3.5 text-left transition ${
                   isSelected
-                    ? "border-[#0B0D12] bg-[#0B0D12] text-[#F6F5F1] shadow-sm"
+                    ? "cursor-glow-dark border-[#0B0D12] bg-[#0B0D12] text-[#F6F5F1] shadow-sm"
                     : "border-[#E2E0D8] bg-white text-[#111318] hover:border-[#0B0D12]/40"
                 }`}
               >

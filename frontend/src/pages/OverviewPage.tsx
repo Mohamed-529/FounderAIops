@@ -241,17 +241,24 @@ export function OverviewPage({
           </div>
         </div>
 
-        <StaggeredGrid className="grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
+        <StaggeredGrid className="grid gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-5">
           {GUARANTEES.map((item) => (
-            <StaggeredItem key={item.num} className="border-t border-[#E2E0D8] pt-4">
-              <div className="flex items-center justify-between">
+            <StaggeredItem
+              key={item.num}
+              className="cursor-glow rounded-2xl border border-[#E2E0D8] bg-white p-4 transition-colors hover:border-[#0B0D12]/40"
+            >
+              <div className="relative z-10 flex items-center justify-between">
                 <span className="font-mono-code text-[11px] font-semibold text-[#8A8D96]">
                   {item.num}
                 </span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               </div>
-              <h3 className="font-display mt-2.5 text-sm font-bold text-[#111318]">{item.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#5C5F6A]">{item.desc}</p>
+              <h3 className="font-display relative z-10 mt-2.5 text-sm font-bold text-[#111318]">
+                {item.title}
+              </h3>
+              <p className="relative z-10 mt-1.5 text-xs leading-relaxed text-[#5C5F6A]">
+                {item.desc}
+              </p>
             </StaggeredItem>
           ))}
         </StaggeredGrid>
