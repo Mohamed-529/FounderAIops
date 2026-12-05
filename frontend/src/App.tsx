@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MotionConfig } from "motion/react";
 import {
   AlertCircle,
   Building2,
@@ -264,6 +265,7 @@ export default function App() {
   ];
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-[#F6F5F1] text-[#111318]">
       {/* High-Craft Obsidian Command Bar */}
       <header className="sticky top-0 z-30 border-b border-[#232734] bg-[#0B0D12]/95 text-[#F6F5F1] backdrop-blur">
@@ -763,5 +765,6 @@ export default function App() {
         activeMission={activeMission}
       />
     </div>
+    </MotionConfig>
   );
 }

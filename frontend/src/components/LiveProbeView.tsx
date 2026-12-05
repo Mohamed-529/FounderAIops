@@ -17,6 +17,7 @@ import { api } from "../api";
 import { formatClassification } from "../lib/labels";
 import type { LiveProbeResponse } from "../types";
 import { LeadCard } from "./LeadCard";
+import { HtmlLaserScanCard, type LaserScanLine } from "./ui/HtmlLaserScanCard";
 import { BorderTrail, FadeInSection } from "./ui/MotionPrimitives";
 
 interface ProbePreset {
@@ -86,6 +87,65 @@ export function LiveProbeView() {
   const canSubmit = showAdvancedQuery
     ? Boolean(customQueriesText.trim())
     : Boolean(niche.trim() && city.trim());
+
+  // Build dynamic DOM-to-Proof laser lines from live scanned lead when available
+  const liveLaserLines: LaserScanLine[] | undefined = (() => {
+    const lead = result?.leads[0];
+    if (!lead) return undefined;
+    const sig = lead.technical_signals;
+    const lines: LaserScanLine[] = [];
+    if (sig.whatsapp_links[0]) {
+      lines.push({
+        id: "live-wa",
+        prefix: '<a href="',
+        highlight: sig.whatsapp_links[0].replace(/^https?:\/\//, "").slice(0, 34),
+        suffix: '">WhatsApp</a>',
+        chipLabel: "Active WhatsApp",
+        chipIcon: "whatsapp",
+        tone: "emerald",
+      });
+    }
+    if (sig.mailto_links[0]) {
+      lines.push({
+        id: "live-mail",
+        prefix: '<a href="',
+        highlight: sig.mailto_links[0].slice(0, 36),
+        suffix: '">Contact</a>',
+        chipLabel: "Direct Email Found",
+        chipIcon: "email",
+        tone: "emerald",
+      });
+    }
+    if (sig.booking_form_actions[0] || sig.has_contact_or_inquiry_form) {
+      lines.push({
+        id: "live-form",
+        prefix: '<form action="',
+        highlight: (sig.booking_form_actions[0] || "/contact-inquiry").slice(0, 32),
+        suffix: '" method="post">',
+        chipLabel: sig.has_online_booking ? "Online Booking Form" : "B2B Inquiry Form",
+        chipIcon: "form",
+        tone: "amber",
+      });
+    }
+    if (lead.pages_inspected[1]) {
+      let path = "/contact";
+      try {
+        path = new URL(lead.pages_inspected[1]).pathname || "/contact";
+      } catch {
+        path = "/subpage";
+      }
+      lines.push({
+        id: "live-sub",
+        prefix: '<a href="',
+        highlight: path.slice(0, 32),
+        suffix: '">Verified Subpage</a>',
+        chipLabel: `${path} Verified`,
+        chipIcon: "subpage",
+        tone: "emerald",
+      });
+    }
+    return lines.length >= 2 ? lines : undefined;
+  })();
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -276,6 +336,30 @@ export function LiveProbeView() {
               {error}
             </div>
           )}
+
+          {/* Interactive Live HTML DOM-to-Proof Laser Scan Stage */}
+          <div className="mt-5 rounded-2xl border border-[#232734] bg-[#12151E] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-display text-xs font-bold tracking-wide text-[#F6F5F1] uppercase">
+                Live HTML DOM-to-Proof Laser Inspector
+              </span>
+              <span className="font-mono-code text-[10.5px] text-slate-400">
+                {loading
+                  ? `Sweeping live HTML for ${niche.trim() || "targets"} · ${city.trim() || "region"}...`
+                  : result?.leads[0]
+                    ? `Live signals locked from ${result.leads[0].domain}`
+                    : "Hover any HTML line or proof chip to inspect extraction"}
+              </span>
+            </div>
+            <HtmlLaserScanCard
+              lines={liveLaserLines}
+              scanning={loading}
+              targetDomainLabel={
+                result?.leads[0]?.domain ||
+                `${(niche.trim() || "target-niche").toLowerCase().replace(/\s+/g, "-")}.in`
+              }
+            />
+          </div>
         </div>
       </FadeInSection>
 

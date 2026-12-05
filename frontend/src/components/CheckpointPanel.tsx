@@ -1,12 +1,14 @@
 /**
  * Executive Human Decision Checkpoint Brief.
- * Deep Obsidian command header paired with Warm Alabaster counterfactual strategy cards,
- * visual trade-off risk meters, and a prominent approval CTA.
+ * Deep Obsidian command header with breathing amber stop-gate paired with
+ * 3D cursor-tracking SpotlightTiltCards, visual risk meters, and a Magnetic Approve CTA.
  */
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Check, Compass, Hand, Loader2, Play, Sparkles } from "lucide-react";
 import { humanizeProse } from "../lib/labels";
 import type { FounderDecision, StrategicCheckpoint, TradeOffOption } from "../types";
+import { MagneticButton, SpotlightTiltCard } from "./ui/MotionPrimitives";
 
 interface Props {
   checkpoint: StrategicCheckpoint;
@@ -42,6 +44,7 @@ export function CheckpointPanel({
   submitting,
   onSubmit,
 }: Props) {
+  const prefersReduced = useReducedMotion();
   const [selectedOption, setSelectedOption] = useState<string>(
     existingDecision?.selected_option_id ||
       checkpoint.recommended_option_id ||
@@ -70,8 +73,19 @@ export function CheckpointPanel({
       <div className="bg-[#0B0D12] px-6 py-5 text-[#F6F5F1]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/35">
-              <Hand className="h-5 w-5" />
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+              {!existingDecision && !prefersReduced && (
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scale: 1, opacity: 0.65 }}
+                  animate={{ scale: 1.55, opacity: 0 }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-amber-400/50"
+                />
+              )}
+              <div className="relative z-10 flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 ring-1 ring-amber-400/35">
+                <Hand className="h-5 w-5" />
+              </div>
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -124,7 +138,7 @@ export function CheckpointPanel({
         </div>
       </div>
 
-      {/* Warm Alabaster Counterfactual Strategy Cards */}
+      {/* Warm Alabaster Counterfactual Strategy Cards with 3D Tilt + Cursor Spotlight */}
       <div className="bg-[#FAF9F5] p-6">
         <div className="mb-3 flex items-center justify-between">
           <label className="font-mono-code text-[11px] font-semibold tracking-wider text-[#5C5F6A] uppercase">
@@ -141,15 +155,15 @@ export function CheckpointPanel({
             const isRecommended = checkpoint.recommended_option_id === opt.option_id;
             const risk = getRiskMeter(opt, isRecommended);
             return (
-              <button
+              <SpotlightTiltCard
                 key={opt.option_id}
-                type="button"
+                selected={isSelected}
                 onClick={() => setSelectedOption(opt.option_id)}
-                className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
-                  isSelected
-                    ? "border-[#0B0D12] bg-white ring-2 ring-[#0B0D12]/15"
-                    : "border-[#E2E0D8] bg-white hover:border-[#0B0D12]/40"
-                }`}
+                spotlightColor={
+                  isRecommended
+                    ? "rgba(16, 185, 129, 0.14)"
+                    : "rgba(245, 158, 11, 0.14)"
+                }
               >
                 <div>
                   <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -190,7 +204,10 @@ export function CheckpointPanel({
                 {/* Target + Visual Trade-Off Risk Meter */}
                 <div className="mt-4 space-y-2.5 border-t border-[#E2E0D8] pt-3 text-[11px]">
                   <div className="font-semibold text-[#111318]">
-                    Target: <span className="font-normal text-[#5C5F6A]">{humanizeProse(opt.target_segment)}</span>
+                    Target:{" "}
+                    <span className="font-normal text-[#5C5F6A]">
+                      {humanizeProse(opt.target_segment)}
+                    </span>
                   </div>
 
                   <div>
@@ -216,7 +233,7 @@ export function CheckpointPanel({
                     </div>
                   )}
                 </div>
-              </button>
+              </SpotlightTiltCard>
             );
           })}
         </div>
@@ -277,24 +294,24 @@ export function CheckpointPanel({
           />
         </div>
 
-        {/* Prominent Approval Bar */}
+        {/* Prominent Magnetic Approval Bar */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E0D8] pt-4">
           <span className="text-[11px] text-[#5C5F6A]">
             {existingDecision
               ? "Re-run anytime with a different positioning angle to compare grounded drafts."
               : "Draft-only guarantee — nothing is ever sent automatically without your approval."}
           </span>
-          <button
+          <MagneticButton
             type="button"
             disabled={submitting || (selectedOption === "custom" && !customStrategy.trim())}
             onClick={handleApprove}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-display text-xs font-bold text-[#0B0D12] shadow-xs transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 font-display text-xs font-bold text-[#0B0D12] shadow-sm transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
             {selectedOption === "monitor_only"
               ? "Finalize Research Brief"
               : "Approve Strategy & Write Drafts"}
-          </button>
+          </MagneticButton>
         </div>
       </div>
     </div>
