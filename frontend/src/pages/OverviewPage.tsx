@@ -2,26 +2,17 @@
  * Obsidian & Warm Alabaster Editorial Home Page.
  * Features:
  * - Masked line-by-line editorial hero typography reveal
- * - Scroll-driven subtle depth parallax on the Live Signal Anatomy card
- * - Interactive Live HTML-to-Proof Laser Scan inside Step 01
+ * - 2.5s auto-rotating 3D visual showcase deck (distinct from Website Scanner's HTML Laser Inspector)
+ * - Scroll-driven subtle depth parallax on the 3D deck
  * - Animated SVG Data-Pulse 7-Stage Pipeline Track
  * - Staggered editorial reveal on the 5 Accuracy Guarantees (strict prefers-reduced-motion guard)
  */
-import { useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Code2,
-  Hand,
-  Radar,
-  ShieldAlert,
-  ShieldCheck,
-  User,
-} from "lucide-react";
+import { useRef } from "react";
+import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { ArrowRight, CheckCircle2, Radar, User } from "lucide-react";
 import type { MissionSummary } from "../types";
 import { EditorialPipelineTrack } from "../components/ui/EditorialPipelineTrack";
-import { HtmlLaserScanCard } from "../components/ui/HtmlLaserScanCard";
+import { Hero3DShowcaseDeck } from "../components/ui/Hero3DShowcaseDeck";
 import {
   AnimatedNumber,
   FadeInSection,
@@ -43,49 +34,6 @@ interface Props {
   onOpenWorkbench: (missionId?: string) => void;
   onOpenProbe: () => void;
 }
-
-const ANATOMY_STEPS = [
-  {
-    id: "html",
-    step: "01",
-    label: "Raw HTML Scan",
-    badge: "Pre-LLM Deterministic",
-    code: [],
-    verdictLabel: "Extracted Before AI Reads Text",
-    verdictDetail: "WhatsApp, direct email, inquiry form, and subpages verified straight from raw DOM.",
-    tone: "emerald" as const,
-  },
-  {
-    id: "proof",
-    step: "02",
-    label: "Quote Proof & Trap",
-    badge: "Zero Hallucination Gate",
-    code: [
-      '✓ PASS  "29 years of experience in Singanallur, Coimbatore"',
-      '        -> velmachines.com/about (exact substring match)',
-      '✕ TRAP  "Missed 40% of afternoon buyer inquiries"',
-      '        -> Blocked (not found verbatim on fetched page)',
-    ],
-    verdictLabel: "Code-Verified Provenance",
-    verdictDetail: "Every green fact matches fetched text character-for-character; unverified guesses are trapped.",
-    tone: "emerald" as const,
-  },
-  {
-    id: "pause",
-    step: "03",
-    label: "Decision Pause",
-    badge: "Human-in-the-Loop",
-    code: [
-      "STATUS:  PAUSED AT HUMAN DECISION CHECKPOINT",
-      "OPTION A [Recommended]: Direct catalog & SEO audit",
-      "OPTION B [Alternative]: Export-inquiry conversion angle",
-      "OUTREACH: Draft-only after founder approves strategy",
-    ],
-    verdictLabel: "Founder Controls Every Word",
-    verdictDetail: "Workflow stops with real run patterns & trade-offs before a single draft is written.",
-    tone: "amber" as const,
-  },
-];
 
 const GUARANTEES = [
   {
@@ -122,19 +70,17 @@ export function OverviewPage({
   onOpenWorkbench,
   onOpenProbe,
 }: Props) {
-  const [anatomyIdx, setAnatomyIdx] = useState(0);
   const prefersReduced = useReducedMotion();
   const heroRef = useRef<HTMLDivElement | null>(null);
   const { scrollYProgress } = useScroll({
     target: heroRef,
     offset: ["start start", "end start"],
   });
-  const anatomyParallaxY = useTransform(scrollYProgress, [0, 1], [0, -18]);
+  const deckParallaxY = useTransform(scrollYProgress, [0, 1], [0, -18]);
 
   const totalLeads = missions.reduce((sum, m) => sum + m.leads_count, 0);
   const totalDrafts = missions.reduce((sum, m) => sum + m.drafts_count, 0);
   const latestMission = missions[0];
-  const currentAnatomy = ANATOMY_STEPS[anatomyIdx];
 
   return (
     <div className="space-y-16 pb-16">
@@ -253,110 +199,12 @@ export function OverviewPage({
             </div>
           </div>
 
-          {/* Right Column: Parallax Interactive "Live Signal Anatomy" Preview Card */}
+          {/* Right Column: 2.5s Auto-Rotating 3D Visual Card Deck */}
           <motion.div
-            style={prefersReduced ? undefined : { y: anatomyParallaxY }}
+            style={prefersReduced ? undefined : { y: deckParallaxY }}
             className="lg:col-span-5"
           >
-            <div className="rounded-2xl border border-[#232734] bg-[#12151E] p-5 shadow-lg">
-              <div className="flex items-center justify-between border-b border-[#232734] pb-3">
-                <div className="flex items-center gap-2">
-                  <Code2 className="h-4 w-4 text-emerald-400" />
-                  <span className="font-display text-xs font-bold tracking-wide text-[#F6F5F1] uppercase">
-                    Live Signal Anatomy
-                  </span>
-                </div>
-                <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 font-mono-code text-[10px] text-slate-300">
-                  {currentAnatomy.badge}
-                </span>
-              </div>
-
-              {/* 3 Interactive Anatomy Step Pills */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
-                {ANATOMY_STEPS.map((step, i) => {
-                  const active = i === anatomyIdx;
-                  return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      onClick={() => setAnatomyIdx(i)}
-                      className={`rounded-lg border px-2.5 py-2 text-left transition ${
-                        active
-                          ? step.tone === "amber"
-                            ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
-                            : "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                          : "border-white/5 bg-[#0B0D12]/60 text-slate-400 hover:border-white/15 hover:text-slate-200"
-                      }`}
-                    >
-                      <div className="font-mono-code text-[10px] font-semibold opacity-75">
-                        {step.step}
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] font-semibold">{step.label}</div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Animated Signal Payload Preview (Step 01 = Live HTML Laser Scan) */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={currentAnatomy.id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.2 }}
-                  className="mt-3.5 space-y-3"
-                >
-                  {currentAnatomy.id === "html" ? (
-                    <HtmlLaserScanCard compact targetDomainLabel="mohlermachine.in/contact" />
-                  ) : (
-                    <>
-                      <div className="rounded-xl border border-white/5 bg-[#0B0D12] p-3.5 font-mono-code text-[11px] leading-relaxed text-slate-300">
-                        {currentAnatomy.code.map((line, idx) => (
-                          <div
-                            key={idx}
-                            className={`truncate ${
-                              line.startsWith("✓")
-                                ? "text-emerald-400"
-                                : line.startsWith("✕")
-                                  ? "text-rose-400"
-                                  : line.startsWith("STATUS:")
-                                    ? "font-semibold text-amber-400"
-                                    : "text-slate-300"
-                            }`}
-                            title={line}
-                          >
-                            {line}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div
-                        className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
-                          currentAnatomy.tone === "amber"
-                            ? "border-amber-500/30 bg-amber-500/10 text-amber-100"
-                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
-                        }`}
-                      >
-                        {currentAnatomy.tone === "amber" ? (
-                          <Hand className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                        ) : currentAnatomy.id === "proof" ? (
-                          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                        ) : (
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                        )}
-                        <div>
-                          <div className="font-semibold">{currentAnatomy.verdictLabel}</div>
-                          <p className="mt-0.5 text-[11px] leading-relaxed opacity-85">
-                            {currentAnatomy.verdictDetail}
-                          </p>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
+            <Hero3DShowcaseDeck />
           </motion.div>
         </div>
       </div>
