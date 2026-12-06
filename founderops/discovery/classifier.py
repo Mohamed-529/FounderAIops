@@ -1,6 +1,7 @@
 """Strict separation of real business websites vs. aggregators, directories, social profiles, and listicles."""
 from __future__ import annotations
 
+import ipaddress
 import re
 from urllib.parse import urlparse, urlunparse
 
@@ -190,12 +191,30 @@ def normalize_url(url: str) -> str:
 
 def extract_domain(url: str) -> str:
     try:
-        netloc = urlparse(url).netloc.lower()
-        if ":" in netloc:
-            netloc = netloc.split(":", 1)[0]
-        return netloc.removeprefix("www.")
+        hostname = (urlparse(url).hostname or "").lower().strip(".")
+        return hostname.removeprefix("www.")
     except Exception:
         return ""
+
+
+def is_private_or_internal_host(host: str) -> bool:
+    """Return True if host is loopback, private, link-local, metadata, or non-public."""
+    cleaned = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not cleaned:
+        return True
+    if cleaned in {"localhost", "metadata.google.internal", "metadata"} or cleaned.endswith(
+        (".localhost", ".local", ".internal", ".home.arpa")
+    ):
+        return True
+    try:
+        ip = ipaddress.ip_address(cleaned)
+        return not ip.is_global
+    except ValueError:
+        pass
+    # Single-label hostnames (no dot, e.g., 'redis', 'intranet') are non-public
+    if "." not in cleaned:
+        return True
+    return False
 
 
 def _domain_matches(domain: str, domain_set: set[str]) -> bool:
@@ -220,6 +239,12 @@ def classify_candidate(
     domain = extract_domain(normalized)
     if not normalized or not domain:
         return DomainClassification.SOCIAL_OR_GENERIC, "Invalid or empty URL/domain."
+
+    if is_private_or_internal_host(domain):
+        return (
+            DomainClassification.SOCIAL_OR_GENERIC,
+            f"Host '{domain}' is loopback, private, link-local, or non-public (SSRF guard).",
+        )
 
     blocked_aggregators = AGGREGATOR_DOMAINS
     if extra_blocked_domains:

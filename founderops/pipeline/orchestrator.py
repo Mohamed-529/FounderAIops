@@ -81,9 +81,20 @@ class MissionOrchestrator:
         mission = await self._repo.get(mission_id)
         if not mission:
             raise KeyError(f"Mission '{mission_id}' not found.")
+        if mission.status in {MissionStatus.RUNNING_DISCOVERY, MissionStatus.RUNNING_EXECUTION}:
+            raise ValueError(
+                f"Mission '{mission_id}' is already running (status={mission.status.value})."
+            )
 
+        # Clean prior stage artifacts/telemetry on fresh or retry runs to prevent duplicate inflation
         mission.status = MissionStatus.RUNNING_DISCOVERY
         mission.error_message = None
+        mission.telemetry = []
+        mission.warnings = []
+        mission.outreach_drafts = []
+        mission.founder_decision = None
+        mission.checkpoint = None
+        mission.audit_report = None
         await self._repo.save(mission)
 
         try:
@@ -239,6 +250,17 @@ class MissionOrchestrator:
         mission.founder_decision = decision
         mission.status = MissionStatus.RUNNING_EXECUTION
         mission.error_message = None
+        # Replace prior Stage 6/7 telemetry on re-decision so latencies & token totals never double-count
+        mission.telemetry = [
+            t
+            for t in mission.telemetry
+            if t.stage_name not in {"6_execution_agent", "7_audit_and_telemetry"}
+        ]
+        mission.warnings = [
+            w
+            for w in mission.warnings
+            if not w.startswith("Stage 6 ") and not w.startswith("Outreach draft for ")
+        ]
         await self._repo.save(mission)
 
         try:

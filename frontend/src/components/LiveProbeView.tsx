@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   ExternalLink,
@@ -28,11 +29,11 @@ interface ProbePreset {
 }
 
 const PROBE_PRESETS: ProbePreset[] = [
-  { niche: "Dental clinics", city: "Chennai", intentSuffix: "appointment booking" },
-  { niche: "CNC machinery manufacturers", city: "Coimbatore", intentSuffix: "official website enquiry" },
-  { niche: "Coworking spaces", city: "Bengaluru", intentSuffix: "amenities contact" },
-  { niche: "Arts & science colleges", city: "Madurai", intentSuffix: "placement cell official website" },
-  { niche: "Luxury beauty salons", city: "Kochi", intentSuffix: "official website booking" },
+  { niche: "Dental clinics", city: "Chennai", intentSuffix: "appointment" },
+  { niche: "CNC machinery manufacturers", city: "Coimbatore", intentSuffix: "" },
+  { niche: "Coworking spaces", city: "Bengaluru", intentSuffix: "" },
+  { niche: "Arts & science colleges", city: "Madurai", intentSuffix: "placements" },
+  { niche: "Luxury beauty salons", city: "Kochi", intentSuffix: "" },
 ];
 
 export function LiveProbeView() {
@@ -46,7 +47,7 @@ export function LiveProbeView() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LiveProbeResponse | null>(null);
 
-  const builtQuery = `${niche.trim()} ${city.trim()} ${intentSuffix.trim() || "official website contact"}`
+  const builtQuery = `${niche.trim()} ${city.trim()} ${intentSuffix.trim()}`
     .replace(/\s+/g, " ")
     .trim();
 
@@ -387,6 +388,28 @@ export function LiveProbeView() {
                   <li key={i}>{p}</li>
                 ))}
               </ul>
+            )}
+
+            {result.warnings.length > 0 && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950">
+                <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  Live Search Notices ({result.warnings.length})
+                </div>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[11px] text-amber-900/90">
+                  {result.warnings.slice(0, 4).map((w, i) => (
+                    <li key={i} className="break-words">
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+                {result.leads.length === 0 && (
+                  <p className="mt-1.5 text-[11px] font-medium text-amber-950">
+                    Tip: Try shortening the Business Niche or clearing Page Focus so live web search
+                    returns official company domains.
+                  </p>
+                )}
+              </div>
             )}
           </div>
 

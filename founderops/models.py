@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def utc_now_iso() -> str:
@@ -56,10 +56,16 @@ class MissionCreateRequest(BaseModel):
     founder_input: str = Field(
         ...,
         min_length=10,
+        max_length=2000,
         description="Plain-language founder mission describing offer, target segment, and geography.",
     )
     max_businesses: int = Field(default=6, ge=1, le=8)
     max_page_fetches: int = Field(default=12, ge=2, le=15)
+
+    @field_validator("founder_input", mode="before")
+    @classmethod
+    def _strip_founder_input(cls, v: Any) -> Any:
+        return v.strip() if isinstance(v, str) else v
 
 
 class MissionSpec(BaseModel):

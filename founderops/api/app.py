@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from founderops import __version__
 from founderops.config import Settings, get_settings
@@ -38,10 +38,10 @@ class MissionSummary(BaseModel):
 
 
 class LiveProbeRequest(BaseModel):
-    queries: list[str]
-    max_businesses: int = 5
-    max_total_fetches: int = 10
-    max_pages_per_domain: int = 2
+    queries: list[str] = Field(..., min_length=1, max_length=6)
+    max_businesses: int = Field(default=5, ge=1, le=8)
+    max_total_fetches: int = Field(default=10, ge=2, le=15)
+    max_pages_per_domain: int = Field(default=2, ge=1, le=3)
 
 
 def create_app(
@@ -139,6 +139,8 @@ def create_app(
             return await engine.run_to_checkpoint(mission_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc))
         except Exception as exc:

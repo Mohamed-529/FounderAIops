@@ -639,6 +639,7 @@ export default function App() {
                     {/* Active Sub-Tab Views */}
                     {missionTab === "checkpoint" && activeMission.checkpoint && (
                       <CheckpointPanel
+                        key={activeMission.mission_id}
                         checkpoint={activeMission.checkpoint}
                         existingDecision={activeMission.founder_decision}
                         selectedLeadIds={selectedLeadIds}

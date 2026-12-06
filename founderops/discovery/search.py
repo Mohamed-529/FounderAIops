@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import time
 from typing import Protocol
 
 from founderops.config import Settings
@@ -43,8 +45,24 @@ def _search_ddgs_sync(query: str, max_results: int) -> list[dict]:
     except ImportError:
         from duckduckgo_search import DDGS  # type: ignore
 
-    with DDGS() as ddgs:
-        raw = list(ddgs.text(query, max_results=max_results))
+    raw: list[dict] = []
+    last_exc: Exception | None = None
+    for idx, backend in enumerate(("google", "auto")):
+        try:
+            with DDGS() as ddgs:
+                try:
+                    raw = list(ddgs.text(query, max_results=max_results, backend=backend))
+                except TypeError:
+                    raw = list(ddgs.text(query, max_results=max_results))
+            if raw:
+                break
+        except Exception as exc:
+            last_exc = exc
+            if idx == 0:
+                time.sleep(0.3)
+                continue
+    if not raw and last_exc is not None:
+        raise last_exc
     items = []
     for r in raw:
         url = str(r.get("href") or r.get("url") or "")
@@ -58,6 +76,36 @@ def _search_ddgs_sync(query: str, max_results: int) -> list[dict]:
                 }
             )
     return items
+
+
+_SEARCH_FILLER_WORDS = {
+    "official",
+    "website",
+    "site",
+    "enquiry",
+    "inquiry",
+    "contact",
+    "amenities",
+    "appointment",
+    "booking",
+    "cell",
+}
+
+
+def _simplify_query(query: str) -> str:
+    """Drop trailing/filler qualifiers when an overly specific DDGS query returns zero hits."""
+    if "site:" in query.lower():
+        return ""
+    tokens = [t for t in re.split(r"\s+", query.strip()) if t]
+    if len(tokens) <= 3:
+        return ""
+    core = [t for t in tokens if t.lower().strip(",.;:") not in _SEARCH_FILLER_WORDS]
+    simplified = " ".join(core[:5]).strip()
+    if simplified and simplified.lower() != query.strip().lower() and len(core) >= 2:
+        return simplified
+    # Otherwise trim to first 4 tokens
+    trimmed = " ".join(tokens[:4]).strip()
+    return trimmed if trimmed.lower() != query.strip().lower() else ""
 
 
 class LiveSearchService:
@@ -97,10 +145,24 @@ class LiveSearchService:
                     warnings.append(f"Tavily search failed for {query!r} ({type(exc).__name__}): {exc}")
 
             if not raw_items:
+                ddgs_err: str | None = None
                 try:
                     raw_items = await asyncio.to_thread(_search_ddgs_sync, query, limit)
                 except Exception as exc:
-                    warnings.append(f"DDGS search failed for {query!r} ({type(exc).__name__}): {exc}")
+                    ddgs_err = f"DDGS search failed for {query!r} ({type(exc).__name__}): {exc}"
+
+                if not raw_items:
+                    fallback_q = _simplify_query(query)
+                    if fallback_q:
+                        try:
+                            raw_items = await asyncio.to_thread(_search_ddgs_sync, fallback_q, limit)
+                        except Exception as exc2:
+                            ddgs_err = (
+                                f"DDGS search failed for {query!r} and simplified retry {fallback_q!r} "
+                                f"({type(exc2).__name__}): {exc2}"
+                            )
+                if not raw_items and ddgs_err:
+                    warnings.append(ddgs_err)
 
             for item in raw_items:
                 norm = normalize_url(item["url"])
