@@ -34,7 +34,7 @@ import {
   verifySessionToken,
   WORKSPACE_USERS,
 } from './auth.ts';
-import { classifyEvidenceHybrid, classifyEvidenceText } from './classifier.ts';
+import { classifyEvidenceHybrid, classifyEvidenceText, stripMarkdownJsonFences } from './classifier.ts';
 import { validateProductionReadiness } from './env.ts';
 import { verifyEvidenceProvenance } from './provenance.ts';
 import {
@@ -47,11 +47,15 @@ import {
   resumeInterviewSession,
   propagateDecisionCascade,
   ensureRevalidationExperimentDraft,
+  matchesCriterionToken,
+  textReferencesId,
+  nextNumericId,
 } from './experiments.ts';
 import {
   analyzeAdversarialFalsification,
   buildHumanDisagreementQueue,
   computeDependencyGraph,
+  detectCycle,
   runAutonomousExpiryMonitor,
   simulatePreCommitmentRegression,
 } from './regression.ts';
@@ -112,7 +116,7 @@ function applyEvidenceDeltaAndCascade(
   const delta = (isNowActive ? 1 : 0) - (wasActive ? 1 : 0);
   if (delta !== 0) {
     for (const ac of dec.acceptanceCriteria) {
-      if (!affectedCriteriaStr.includes(ac.id)) continue;
+      if (!matchesCriterionToken(affectedCriteriaStr, ac.id)) continue;
       ac.currentCount = Math.max(0, Math.min(ac.requiredCount, ac.currentCount + delta));
       ac.status = ac.currentCount >= ac.requiredCount ? 'PASS' : 'FAIL';
       ac.causalSummary =
@@ -135,7 +139,7 @@ function applyEvidenceDeltaAndCascade(
   }
 
   for (const asm of dec.assumptions) {
-    const linkedCriteria = dec.acceptanceCriteria.filter((c) => asm.detail.includes(c.id));
+    const linkedCriteria = dec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
     if (linkedCriteria.length > 0) {
       asm.status = linkedCriteria.some((c) => c.status === 'FAIL')
         ? 'AT RISK'
@@ -168,6 +172,7 @@ function applyEvidenceDeltaAndCascade(
 
 export function createApiApp(options?: ApiAppOptions): express.Express {
   const app = express();
+  app.set('trust proxy', 1);
   const rateLimitMax = options?.rateLimitMax ?? 120;
   const rateLimitWindowMs = options?.rateLimitWindowMs ?? 60_000;
 
@@ -207,6 +212,15 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       const clientKey = `${bucketName}:${req.ip || req.socket.remoteAddress || 'local'}`;
       const now = Date.now();
       const windowStart = now - rateLimitWindowMs;
+
+      if (rateBuckets.size > 200) {
+        for (const [k, list] of rateBuckets.entries()) {
+          const filtered = list.filter((ts) => ts > windowStart);
+          if (filtered.length === 0) rateBuckets.delete(k);
+          else rateBuckets.set(k, filtered);
+        }
+      }
+
       const timestamps = (rateBuckets.get(clientKey) || []).filter((ts) => ts > windowStart);
 
       if (timestamps.length >= maxRequests) {
@@ -227,7 +241,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   // Real Signed Bearer Token Authentication & Strict Tenant Isolation Middleware
   const requireAuth = (req: AuthenticatedRequest, res: express.Response, next: express.NextFunction) => {
-    const queryToken = typeof req.query.token === 'string' ? req.query.token : undefined;
+    const queryToken =
+      req.path === '/api/v1/events' && typeof req.query.token === 'string' ? req.query.token : undefined;
     const rawToken = extractBearerFromRequest(req.headers.authorization, queryToken);
     if (!rawToken) {
       res.status(401).json({ error: 'Authentication required. Provide a valid Authorization: Bearer token.' });
@@ -278,8 +293,9 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     });
   });
 
-  app.get('/api/ready', (_req, res) => {
-    const storage = dbInstance.getStorageStatus();
+  app.get('/api/ready', async (_req, res) => {
+    const baseStorage = dbInstance.getStorageStatus();
+    const storage = baseStorage.mongoConfigured ? await dbInstance.pingMongo() : baseStorage;
     const readiness = validateProductionReadiness(storage);
     if (readiness.isProduction && !readiness.readyForProduction) {
       res.status(503).json({
@@ -327,7 +343,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     res.json({ token, user: { ...demoUser, demoMode: true } });
   });
 
-  app.post('/api/v1/auth/login', rateLimit('auth-login', 20), (req, res) => {
+  app.post('/api/v1/auth/login', rateLimit('auth-login', Math.min(rateLimitMax, 20)), (req, res) => {
     const parsed = AuthLoginSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials payload.' });
@@ -414,6 +430,29 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
     const nowTs = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
     const input = parsed.data;
+    const wsDecisions = dbInstance.getDb().decisions.filter((d) => d.workspaceId === workspaceId);
+    if (wsDecisions.some((d) => d.id === input.id)) {
+      res.status(409).json({ error: `Decision ${input.id} already exists in this workspace.` });
+      return;
+    }
+
+    if (input.dependentOn) {
+      if (input.dependentOn === input.id) {
+        res.status(400).json({ error: `Circular dependency rejected: ${input.id} cannot depend on itself.` });
+        return;
+      }
+      const depEdges = wsDecisions
+        .filter((d) => Boolean(d.dependentOn))
+        .map((d) => ({ from: d.dependentOn!, to: d.id, status: 'ACTIVE' as const }));
+      depEdges.push({ from: input.dependentOn, to: input.id, status: 'ACTIVE' as const });
+      if (detectCycle(depEdges)) {
+        res.status(400).json({
+          error: `Circular dependency rejected: ${input.id} -> ${input.dependentOn} creates a dependency cycle.`,
+        });
+        return;
+      }
+    }
+
     const stored: StoredDecision = {
       id: input.id,
       workspaceId,
@@ -444,12 +483,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const responseBody = { ...stored, versionHash };
 
     dbInstance.commit((d) => {
-      const existsIdx = d.decisions.findIndex((item) => item.id === stored.id && item.workspaceId === workspaceId);
-      if (existsIdx >= 0) {
-        d.decisions[existsIdx] = stored;
-      } else {
-        d.decisions.unshift(stored);
-      }
+      d.decisions.unshift(stored);
       d.auditEvents.unshift({
         id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         workspaceId,
@@ -781,7 +815,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         res.status(404).json({ error: 'Decision not found.' });
         return;
       }
-      if (!currentDecision.evidence.some((ev) => ev.id === evidenceId)) {
+      const targetEv = currentDecision.evidence.find((ev) => ev.id === evidenceId);
+      if (!targetEv) {
         res.status(404).json({ error: `Evidence ${evidenceId} not found on decision ${id}.` });
         return;
       }
@@ -794,6 +829,14 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
           });
           return;
         }
+      }
+
+      const desiredAccepted = typeof accepted === 'boolean' ? accepted : !targetEv.accepted;
+      if (desiredAccepted && targetEv.status === 'WITHDRAWN') {
+        res.status(400).json({
+          error: 'Withdrawn evidence cannot be accepted directly; reclassify to VERIFIED first.',
+        });
+        return;
       }
 
       let nextAccepted = false;
@@ -975,7 +1018,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    const newExpId = `EXP-${10 + db.experiments.length}`;
+    const newExpId = nextNumericId('EXP-', db.experiments.map((e) => e.id), 10);
     const created = {
       id: newExpId,
       workspaceId,
@@ -1030,12 +1073,18 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
   app.get('/api/v1/monitor/graph', requireAuth, (req: AuthenticatedRequest, res) => {
     const versionParam = req.query.version === 'v1.2' ? 'v1.2' : 'v1.3';
     const workspaceId = req.workspaceId!;
-    const graph = computeDependencyGraph(versionParam, Date.now(), workspaceId);
-    const persistedSnapshots = dbInstance
-      .getDb()
-      .graphSnapshots.filter((s) => s.workspaceId === workspaceId)
-      .slice(0, 20);
-    res.json({ ...graph, persistedSnapshots });
+    try {
+      const graph = computeDependencyGraph(versionParam, Date.now(), workspaceId);
+      const persistedSnapshots = dbInstance
+        .getDb()
+        .graphSnapshots.filter((s) => s.workspaceId === workspaceId)
+        .slice(0, 20);
+      res.json({ ...graph, persistedSnapshots });
+    } catch (err: unknown) {
+      res.status(409).json({
+        error: err instanceof Error ? err.message : 'Dependency graph contains an invalid cycle.',
+      });
+    }
   });
 
   // Mechanism 7 (Time-Traveler): Non-Destructive Pre-Commitment What-If Regression Simulation
@@ -1211,55 +1260,60 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       ].join('\n');
 
       const t0 = Date.now();
-      const interaction = await ai.interactions.create({
-        model: 'gemini-3.5-flash-lite',
-        system_instruction:
-          'You are FounderOps Decision Analyst. Given a proposed founder business commitment, extract 3 testable deterministic acceptance criteria and 2 falsifiable key assumptions, plus 1 concise recommended validation experiment.',
-        input: prompt,
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              shortTitle: { type: 'string' },
-              commitmentSummary: { type: 'string' },
-              acceptanceCriteria: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    statement: { type: 'string' },
-                    requiredThreshold: { type: 'integer' },
-                    unitLabel: { type: 'string' },
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          system_instruction:
+            'You are FounderOps Decision Analyst. Given a proposed founder business commitment, extract 3 testable deterministic acceptance criteria and 2 falsifiable key assumptions, plus 1 concise recommended validation experiment.',
+          input: prompt,
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                shortTitle: { type: 'string' },
+                commitmentSummary: { type: 'string' },
+                acceptanceCriteria: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      statement: { type: 'string' },
+                      requiredThreshold: { type: 'integer' },
+                      unitLabel: { type: 'string' },
+                    },
+                    required: ['statement', 'requiredThreshold', 'unitLabel'],
                   },
-                  required: ['statement', 'requiredThreshold', 'unitLabel'],
                 },
-              },
-              assumptions: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    title: { type: 'string' },
-                    rationale: { type: 'string' },
+                assumptions: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      title: { type: 'string' },
+                      rationale: { type: 'string' },
+                    },
+                    required: ['title', 'rationale'],
                   },
-                  required: ['title', 'rationale'],
                 },
+                missingInfoPrompt: { type: 'string' },
               },
-              missingInfoPrompt: { type: 'string' },
+              required: [
+                'shortTitle',
+                'commitmentSummary',
+                'acceptanceCriteria',
+                'assumptions',
+                'missingInfoPrompt',
+              ],
             },
-            required: [
-              'shortTitle',
-              'commitmentSummary',
-              'acceptanceCriteria',
-              'assumptions',
-              'missingInfoPrompt',
-            ],
           },
-        },
-      });
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Gemini extraction timed out after 15000ms.')), 15000)
+        ),
+      ]);
       const latencyMs = Date.now() - t0;
 
       const raw = interaction.output_text?.trim();
@@ -1270,7 +1324,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
       let rawJson: unknown;
       try {
-        rawJson = JSON.parse(raw);
+        rawJson = JSON.parse(stripMarkdownJsonFences(raw));
       } catch {
         res.status(502).json({ error: 'Model returned malformed JSON.' });
         return;
@@ -1296,7 +1350,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to extract decision assumptions.';
-      res.status(500).json({ error: message });
+      res.status(message.includes('timed out') ? 504 : 500).json({ error: message });
     }
   });
 
@@ -1506,13 +1560,18 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
     if (ai) {
       try {
-        const interaction = await ai.interactions.create({
-          model: 'gemini-3.5-flash-lite',
-          system_instruction:
-            'You are a neutral qualitative UX researcher conducting a brief B2B operational workflow interview. Ask ONE concise, non-leading follow-up question directly referencing the participant answer. Never pitch a product, assume a specific industry unless stated by the participant, or reveal internal metrics. Return plain text only.',
-          input: `Current step: ${currentStep} of 4.\nPrevious question: ${question}\nParticipant answer: ${answer}`,
-          store: false,
-        });
+        const interaction = await Promise.race([
+          ai.interactions.create({
+            model: 'gemini-3.5-flash-lite',
+            system_instruction:
+              'You are a neutral qualitative UX researcher conducting a brief B2B operational workflow interview. Ask ONE concise, non-leading follow-up question directly referencing the participant answer. Never pitch a product, assume a specific industry unless stated by the participant, or reveal internal metrics. Return plain text only.',
+            input: `Current step: ${currentStep} of 4.\nPrevious question: ${question}\nParticipant answer: ${answer}`,
+            store: false,
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Gemini interview follow-up timed out')), 10000)
+          ),
+        ]);
         if (interaction.output_text && interaction.output_text.trim().length > 12) {
           nextQuestion = interaction.output_text.trim();
           helperText = 'AI-adapted follow-up generated from your response.';

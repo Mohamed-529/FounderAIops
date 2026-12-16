@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import { AppDatabase, computeDecisionVersionHash, dbInstance, StoredDecision } from './persistence.ts';
-import { ensureRevalidationExperimentDraft, propagateDecisionCascade } from './experiments.ts';
+import {
+  ensureRevalidationExperimentDraft,
+  matchesCriterionToken,
+  propagateDecisionCascade,
+  textReferencesId,
+} from './experiments.ts';
 
 export interface GraphNode {
   id: string;
@@ -298,7 +303,7 @@ export function computeDependencyGraph(
           detail: ac.causalSummary,
         });
 
-        const linkedAssumptions = dec.assumptions.filter((asm) => asm.detail.includes(ac.id));
+        const linkedAssumptions = dec.assumptions.filter((asm) => textReferencesId(asm.detail, ac.id));
         if (linkedAssumptions.length > 0) {
           for (const asm of linkedAssumptions) {
             dynEdges.push({
@@ -328,7 +333,7 @@ export function computeDependencyGraph(
           expiresAt: ev.expiresAt,
         });
 
-        const matchedCriteria = dec.acceptanceCriteria.filter((ac) => ev.affects.includes(ac.id));
+        const matchedCriteria = dec.acceptanceCriteria.filter((ac) => matchesCriterionToken(ev.affects, ac.id));
         if (matchedCriteria.length > 0) {
           for (const ac of matchedCriteria) {
             dynEdges.push({
@@ -406,6 +411,17 @@ export function computeDependencyGraph(
       : (dec02?.status ?? 'NEEDS REVIEW');
 
   const dec03Status = dec03?.status ?? 'NEEDS REVIEW';
+  const ev09 = dec03?.evidence.find((e) => e.id === 'EV-09');
+  const ac06 = dec03?.acceptanceCriteria.find((c) => c.id === 'AC-06');
+  const asm06 = dec03?.assumptions.find((a) => a.id === 'ASM-06');
+  const ev09Status = isBefore ? 'VERIFIED' : (ev09?.status ?? 'VERIFIED');
+  const ac06Status = isBefore
+    ? 'REVIEW'
+    : ac06
+      ? ac06.status === 'REVIEW'
+        ? 'REVIEW'
+        : `${ac06.status} (${ac06.currentCount}/${ac06.requiredCount})`
+      : 'REVIEW';
 
   const nodes: GraphNode[] = [
     {
@@ -432,14 +448,14 @@ export function computeDependencyGraph(
       id: 'EV-04',
       type: 'EVIDENCE',
       label: 'SmileCare Interview',
-      status: 'VERIFIED',
+      status: isBefore ? 'VERIFIED' : (dec01?.evidence.find((e) => e.id === 'EV-04')?.status ?? 'VERIFIED'),
       detail: 'Confirmed 90 min daily manual reminder burden across 42 patients/day',
     },
     {
       id: 'EV-09',
       type: 'EVIDENCE',
       label: 'Pricing Survey (n=5)',
-      status: 'VERIFIED',
+      status: ev09Status,
       detail: 'Confirmed ₹2,400/mo willingness to pay across 5 clinics',
     },
     {
@@ -462,8 +478,8 @@ export function computeDependencyGraph(
       id: 'AC-06',
       type: 'CRITERION',
       label: 'Annual prepay willingness',
-      status: 'REVIEW',
-      detail: '1 of 5 clinics indicated prepay preference — unaffected by EV-07',
+      status: ac06Status,
+      detail: ac06?.causalSummary ?? '1 of 5 clinics indicated prepay preference — unaffected by EV-07',
     },
     {
       id: 'ASM-04',
@@ -483,8 +499,8 @@ export function computeDependencyGraph(
       id: 'ASM-06',
       type: 'ASSUMPTION',
       label: 'Annual prepay uptake',
-      status: 'OPEN',
-      detail: 'Pending EXP-06 pricing check — isolated branch',
+      status: isBefore ? 'OPEN' : (asm06?.status ?? 'OPEN'),
+      detail: asm06?.detail ?? 'Pending EXP-06 pricing check — isolated branch',
     },
     {
       id: 'DEC-01',
@@ -570,7 +586,7 @@ export function computeDependencyGraph(
           detail: ac.causalSummary,
         });
       }
-      const linkedAsms = extra.assumptions.filter((asm) => asm.detail.includes(ac.id));
+      const linkedAsms = extra.assumptions.filter((asm) => textReferencesId(asm.detail, ac.id));
       if (linkedAsms.length > 0) {
         for (const asm of linkedAsms) {
           edges.push({ from: ac.id, to: asm.id, status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE' });
@@ -592,7 +608,7 @@ export function computeDependencyGraph(
           expiresAt: ev.expiresAt,
         });
       }
-      const linkedAcs = extra.acceptanceCriteria.filter((ac) => ev.affects.includes(ac.id));
+      const linkedAcs = extra.acceptanceCriteria.filter((ac) => matchesCriterionToken(ev.affects, ac.id));
       if (linkedAcs.length > 0) {
         for (const ac of linkedAcs) {
           edges.push({ from: ev.id, to: ac.id, status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN' });
@@ -732,7 +748,7 @@ export function simulatePreCommitmentRegression(
       const delta = (isNowActive ? 1 : 0) - (wasActive ? 1 : 0);
 
       for (const ac of targetDec.acceptanceCriteria) {
-        if (!ev.affects.includes(ac.id)) continue;
+        if (!matchesCriterionToken(ev.affects, ac.id)) continue;
         ac.currentCount = Math.max(0, Math.min(ac.requiredCount, ac.currentCount + delta));
         ac.status = ac.currentCount >= ac.requiredCount ? 'PASS' : 'FAIL';
       }
@@ -744,7 +760,7 @@ export function simulatePreCommitmentRegression(
       else if (allPass) targetDec.status = 'APPROVED';
 
       for (const asm of targetDec.assumptions) {
-        const linked = targetDec.acceptanceCriteria.filter((c) => asm.detail.includes(c.id));
+        const linked = targetDec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
         if (linked.length > 0) {
           asm.status = linked.some((c) => c.status === 'FAIL')
             ? 'AT RISK'
@@ -823,7 +839,7 @@ export function simulatePreCommitmentRegression(
         status: `${ac.status} (${ac.currentCount}/${ac.requiredCount})`,
         detail: ac.causalSummary,
       });
-      const linked = dec.assumptions.filter((a) => a.detail.includes(ac.id));
+      const linked = dec.assumptions.filter((a) => textReferencesId(a.detail, ac.id));
       if (linked.length > 0) {
         for (const a of linked) simEdges.push({ from: ac.id, to: a.id, status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE' });
       } else {
@@ -841,7 +857,7 @@ export function simulatePreCommitmentRegression(
         detail: ev.quote.slice(0, 120),
         expiresAt: ev.expiresAt,
       });
-      const linkedAcs = dec.acceptanceCriteria.filter((c) => ev.affects.includes(c.id));
+      const linkedAcs = dec.acceptanceCriteria.filter((c) => matchesCriterionToken(ev.affects, c.id));
       if (linkedAcs.length > 0) {
         for (const ac of linkedAcs) {
           simEdges.push({ from: ev.id, to: ac.id, status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN' });
@@ -928,14 +944,15 @@ export function buildHumanDisagreementQueue(workspaceId: string): DisagreementQu
       const isDisputed = ev.status === 'DISPUTED';
       const isUnacceptedVerified = ev.status === 'VERIFIED' && !ev.accepted;
       const affectsFailingCriterion = dec.acceptanceCriteria.some(
-        (ac) => ev.affects.includes(ac.id) && (ac.status === 'FAIL' || ac.status === 'REVIEW')
+        (ac) => matchesCriterionToken(ev.affects, ac.id) && (ac.status === 'FAIL' || ac.status === 'REVIEW')
       );
 
       // Check for criterion-level conflict (both VERIFIED and DISPUTED/WITHDRAWN evidence on the same criterion)
+      const evTokens = ev.affects.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
       const siblingConflict = dec.evidence.some(
         (other) =>
           other.id !== ev.id &&
-          other.affects === ev.affects &&
+          evTokens.some((tok) => matchesCriterionToken(other.affects, tok)) &&
           ((ev.status === 'DISPUTED' && other.status === 'VERIFIED') ||
             (ev.status === 'WITHDRAWN' && other.status === 'VERIFIED'))
       );
@@ -1030,7 +1047,7 @@ export function analyzeAdversarialFalsification(
   for (const ev of decision.evidence) {
     if (ev.status !== 'VERIFIED' || !ev.accepted) continue;
     for (const ac of decision.acceptanceCriteria) {
-      if (!ev.affects.includes(ac.id)) continue;
+      if (!matchesCriterionToken(ev.affects, ac.id)) continue;
       if (ac.currentCount >= ac.requiredCount && ac.currentCount - 1 < ac.requiredCount) {
         singlePointOfFailureEvidence.push({
           evidenceId: ev.id,
@@ -1043,7 +1060,7 @@ export function analyzeAdversarialFalsification(
   }
 
   const adversarialTests = decision.assumptions.map((asm) => {
-    const linkedAc = decision.acceptanceCriteria.find((c) => asm.detail.includes(c.id));
+    const linkedAc = decision.acceptanceCriteria.find((c) => textReferencesId(asm.detail, c.id));
     return {
       assumptionId: asm.id,
       assumptionTitle: asm.title,
@@ -1116,7 +1133,7 @@ export function runAutonomousExpiryMonitor(
           affectedWorkspaces.add(dec.workspaceId);
 
           for (const ac of dec.acceptanceCriteria) {
-            if (!ev.affects.includes(ac.id)) continue;
+            if (!matchesCriterionToken(ev.affects, ac.id)) continue;
             ac.currentCount = Math.max(0, ac.currentCount - 1);
             if (ac.currentCount < ac.requiredCount) {
               ac.status = 'FAIL';
@@ -1134,7 +1151,7 @@ export function runAutonomousExpiryMonitor(
           reopenedSet.add(dec.id);
         }
         for (const asm of dec.assumptions) {
-          const linked = dec.acceptanceCriteria.filter((c) => asm.detail.includes(c.id));
+          const linked = dec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
           if (linked.some((c) => c.status === 'FAIL')) asm.status = 'AT RISK';
         }
         dec.lastUpdated = new Date(nowMs).toISOString().replace('T', ' ').substring(0, 16) + ' IST';

@@ -8,7 +8,7 @@
     "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/backend/__tests__/contract.test.ts src/backend/__tests__/regression.test.ts src/backend/__tests__/phase9.test.ts src/backend/__tests__/phase10.test.ts",
+    "test": "tsx --test src/backend/__tests__/contract.test.ts src/backend/__tests__/regression.test.ts src/backend/__tests__/phase9.test.ts src/backend/__tests__/phase10.test.ts src/backend/__tests__/phase10_closure.test.ts src/backend/__tests__/phase12_bug_hunt.test.ts",
     "test:e2e": "playwright test",
     "benchmark": "tsx src/backend/benchmark.ts",
     "clean": "rm -rf dist server.js",
@@ -35,14 +35,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "axe-core": "^4.14.1",
     "esbuild": "^0.25.0",
+    "fast-check": "^4.11.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

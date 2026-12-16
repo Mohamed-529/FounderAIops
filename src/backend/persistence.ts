@@ -173,6 +173,10 @@ export interface StorageStatus {
   mongoConnected: boolean;
   mongoError: string | null;
   storePath: string;
+  mongoIndexesVerified?: boolean;
+  mongoLoadedFromAtlas?: boolean;
+  mongoLastPersistedAt?: string | null;
+  mongoWriteErrors?: number;
 }
 
 export function computeDecisionVersionHash(dec: StoredDecision): string {
@@ -664,6 +668,11 @@ class PersistentDatabase {
   private mongoClient: MongoClient | null = null;
   private mongoConnected = false;
   private mongoError: string | null = null;
+  private mongoIndexesVerified = false;
+  private mongoLoadedFromAtlas = false;
+  private mongoLastPersistedAt: string | null = null;
+  private mongoWriteErrors = 0;
+  private mongoWriteQueue: Promise<void> = Promise.resolve();
 
   constructor(customPath?: string) {
     this.storeFile = customPath || resolveDefaultStoreFile();
@@ -675,6 +684,7 @@ class PersistentDatabase {
     if (!uri) {
       this.mongoConnected = false;
       this.mongoError = 'MONGODB_URI environment variable is not configured.';
+      this.mongoIndexesVerified = false;
       return this.getStorageStatus();
     }
 
@@ -684,26 +694,43 @@ class PersistentDatabase {
         connectTimeoutMS: 5000,
       });
       await client.connect();
-      await client.db('founderops').command({ ping: 1 });
+      const mongoDb = client.db('founderops');
+      await mongoDb.command({ ping: 1 });
       this.mongoClient = client;
       this.mongoConnected = true;
       this.mongoError = null;
 
+      // Ensure durable indexes for operational state and tenant-scoped audit history
+      const col = mongoDb.collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
+      const auditCol = mongoDb.collection<{ workspaceId: string; timestamp: string; action: string }>('audit_events');
+      await Promise.all([
+        col.createIndex({ updatedAt: -1 }),
+        auditCol.createIndex({ workspaceId: 1, timestamp: -1 }),
+      ]);
+      this.mongoIndexesVerified = true;
+
       // Load existing document from MongoDB Atlas if present, else seed atomically
-      const col = client.db('founderops').collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
       const existing = await col.findOne({ _id: 'primary' });
       if (existing?.state && Array.isArray(existing.state.decisions)) {
         this.data = this.normalizeLoaded(existing.state);
-        this.saveLocalFile(this.data);
+        this.mongoLoadedFromAtlas = true;
+        this.mongoLastPersistedAt = existing.updatedAt || new Date().toISOString();
+        if (process.env.NODE_ENV !== 'production') {
+          this.saveLocalFile(this.data);
+        }
       } else {
+        const persistedAt = new Date().toISOString();
         await col.replaceOne(
           { _id: 'primary' },
-          { state: this.data, updatedAt: new Date().toISOString() },
+          { state: this.data, updatedAt: persistedAt },
           { upsert: true }
         );
+        this.mongoLoadedFromAtlas = false;
+        this.mongoLastPersistedAt = persistedAt;
       }
     } catch (err: unknown) {
       this.mongoConnected = false;
+      this.mongoIndexesVerified = false;
       this.mongoError = err instanceof Error ? err.message : 'MongoDB connection failed.';
       this.mongoClient = null;
     }
@@ -711,7 +738,38 @@ class PersistentDatabase {
     return this.getStorageStatus();
   }
 
+  public async flushMongo(): Promise<void> {
+    await this.mongoWriteQueue;
+  }
+
+  public async pingMongo(): Promise<StorageStatus> {
+    const uri = process.env.MONGODB_URI?.trim();
+    if (!uri) {
+      this.mongoConnected = false;
+      this.mongoError = 'MONGODB_URI environment variable is not configured.';
+      return this.getStorageStatus();
+    }
+    if (!this.mongoClient) {
+      return this.getStorageStatus();
+    }
+    try {
+      await Promise.race([
+        this.mongoClient.db('founderops').command({ ping: 1 }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('MongoDB readiness ping timed out.')), 2500)
+        ),
+      ]);
+      this.mongoConnected = true;
+      this.mongoError = null;
+    } catch (err: unknown) {
+      this.mongoConnected = false;
+      this.mongoError = err instanceof Error ? err.message : 'MongoDB ping failed.';
+    }
+    return this.getStorageStatus();
+  }
+
   public async closeMongo(): Promise<void> {
+    await this.flushMongo().catch(() => {});
     if (this.mongoClient) {
       await this.mongoClient.close().catch(() => {});
       this.mongoClient = null;
@@ -726,7 +784,11 @@ class PersistentDatabase {
       mongoConfigured: Boolean(uri),
       mongoConnected: this.mongoConnected,
       mongoError: this.mongoError,
-      storePath: this.storeFile,
+      storePath: process.env.NODE_ENV === 'production' && this.mongoConnected ? 'mongodb://atlas/founderops.app_state' : this.storeFile,
+      mongoIndexesVerified: this.mongoIndexesVerified,
+      mongoLoadedFromAtlas: this.mongoLoadedFromAtlas,
+      mongoLastPersistedAt: this.mongoLastPersistedAt,
+      mongoWriteErrors: this.mongoWriteErrors,
     };
   }
 
@@ -798,20 +860,30 @@ class PersistentDatabase {
   }
 
   public save(db: AppDatabase): void {
-    this.saveLocalFile(db);
+    // Never silently fall back to local JSON writes in production mode
+    if (process.env.NODE_ENV !== 'production') {
+      this.saveLocalFile(db);
+    }
     if (this.mongoConnected && this.mongoClient) {
-      const col = this.mongoClient
-        .db('founderops')
-        .collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
-      void col
-        .replaceOne(
-          { _id: 'primary' },
-          { state: db, updatedAt: new Date().toISOString() },
-          { upsert: true }
-        )
-        .catch((err) => {
+      const client = this.mongoClient;
+      const snapshot = structuredClone(db);
+      const persistedAt = new Date().toISOString();
+      this.mongoWriteQueue = this.mongoWriteQueue.then(async () => {
+        try {
+          const col = client
+            .db('founderops')
+            .collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
+          await col.replaceOne(
+            { _id: 'primary' },
+            { state: snapshot, updatedAt: persistedAt },
+            { upsert: true }
+          );
+          this.mongoLastPersistedAt = persistedAt;
+        } catch (err) {
+          this.mongoWriteErrors += 1;
           console.error('Failed to write-through to MongoDB Atlas:', err);
-        });
+        }
+      });
     }
   }
 
@@ -861,6 +933,8 @@ class PersistentDatabase {
         ...db.auditEvents.filter((a) => a.workspaceId !== workspaceId),
         ...fresh.auditEvents.filter((a) => a.workspaceId === workspaceId),
       ];
+      db.jobs = db.jobs.filter((j) => j.workspaceId !== workspaceId);
+      db.approvalSnapshots = db.approvalSnapshots.filter((s) => s.workspaceId !== workspaceId);
       db.graphSnapshots = [
         ...db.graphSnapshots.filter((s) => s.workspaceId !== workspaceId),
         ...fresh.graphSnapshots.filter((s) => s.workspaceId === workspaceId),

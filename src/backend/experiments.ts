@@ -4,6 +4,35 @@ import { ClassificationResult, classifyEvidenceText } from './classifier.ts';
 
 export type InterviewSession = StoredInterviewSession;
 
+export function matchesCriterionToken(affectsStr: string, criterionId: string): boolean {
+  if (!affectsStr || !criterionId) return false;
+  const tokens = affectsStr
+    .split(/[\s,;]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  return tokens.includes(criterionId);
+}
+
+export function textReferencesId(text: string, id: string): boolean {
+  if (!text || !id) return false;
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^A-Za-z0-9_-])${escaped}(?=$|[^A-Za-z0-9_-])`).test(text);
+}
+
+export function nextNumericId(prefix: string, existingIds: string[], minStart = 10): string {
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escaped}(\\d+)$`);
+  let maxNum = minStart - 1;
+  for (const raw of existingIds) {
+    const m = raw.match(pattern);
+    if (m?.[1]) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `${prefix}${String(maxNum + 1).padStart(2, '0')}`;
+}
+
 function isExpired(session: InterviewSession, now = Date.now()): boolean {
   return now > new Date(session.expiresAt).getTime();
 }
@@ -80,7 +109,7 @@ export function ensureRevalidationExperimentDraft(
   const criterion = decision.acceptanceCriteria.find((c) => c.id === criterionId);
   if (!criterion) return;
   const gap = Math.max(1, criterion.requiredCount - criterion.currentCount);
-  const newExpId = `EXP-${10 + db.experiments.length}`;
+  const newExpId = nextNumericId('EXP-', db.experiments.map((e) => e.id), 10);
 
   db.experiments.unshift({
     id: newExpId,
@@ -240,6 +269,13 @@ export function recordInterviewResponse(
   }
   if (!answer || !answer.trim()) {
     return { success: false, statusCode: 400, error: 'Response text cannot be empty.' };
+  }
+  if (session.responses.length >= 10) {
+    return {
+      success: false,
+      statusCode: 400,
+      error: 'Maximum response limit (10) reached for this interview session.',
+    };
   }
 
   dbInstance.commit((db) => {
@@ -435,23 +471,25 @@ export function withdrawParticipantSession(token: string): { success: boolean; e
       }
     }
 
+    let wasLinkedEvCurrentlyActive = wasCountedAsVerified;
     if (linkedEvidenceId) {
       const ev = dec.evidence.find((e) => e.id === linkedEvidenceId);
       if (ev) {
+        wasLinkedEvCurrentlyActive = ev.status === 'VERIFIED' && ev.accepted;
         ev.status = 'WITHDRAWN';
         ev.accepted = false;
       }
     }
 
     const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
-    if (criterion && wasCountedAsVerified) {
+    if (criterion && wasLinkedEvCurrentlyActive) {
       criterion.currentCount = Math.max(0, criterion.currentCount - 1);
       if (criterion.currentCount < criterion.requiredCount) {
         criterion.status = 'FAIL';
         dec.status = 'REVALIDATION';
         criterion.causalSummary = `${criterion.id} REOPENED: Participant withdrew interview session.`;
         for (const asm of dec.assumptions) {
-          if (asm.detail.includes(criterion.id)) asm.status = 'AT RISK';
+          if (textReferencesId(asm.detail, criterion.id)) asm.status = 'AT RISK';
         }
         propagateDecisionCascade(db, dec);
         ensureRevalidationExperimentDraft(db, dec, criterion.id);
