@@ -1,0 +1,225 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clinic Workflow Research — Customer Interview</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="f1c6bf0f5647ecde===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3730A3',
+        'on-primary': '#FFFFFF',
+        'primary-interaction': '#4F46E5',
+        'on-primary-interaction': '#FFFFFF',
+        'primary-container': '#EEF2FF',
+        'on-primary-container': '#3730A3',
+        'electric-indigo': '#6366F1',
+        'soft-lavender': '#C7D2FE',
+        'ice-blue': '#DBEAFE',
+        'background': '#F6F7FB',
+        'on-background': '#172033',
+        'surface': '#FFFFFF',
+        'on-surface': '#172033',
+        'surface-secondary': '#EEF1F7',
+        'on-surface-secondary': '#172033',
+        'surface-hover': '#F8FAFC',
+        'text-primary': '#172033',
+        'text-secondary': '#526075',
+        'text-muted': '#64748B',
+        'border': '#E2E7EF',
+        'border-strong': '#CBD5E1',
+        'success': '#047857',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#047857',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#B45309',
+        'critical': '#DC2626',
+        'on-critical': '#FFFFFF',
+        'critical-container': '#FEF2F2',
+        'on-critical-container': '#D92626',
+        'info': '#0369A1',
+        'on-info': '#FFFFFF',
+        'info-container': '#F0F9FF',
+        'on-info-container': '#0369A1',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'regression-trace': '800ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'regression-trace': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'regression-trace': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex flex-col items-center justify-between px-gutter-md py-gutter-lg max-w-md mx-auto">
+    <div class="w-full flex flex-col gap-gutter-md">
+      <header class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-border">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/20 flex items-center justify-center shrink-0">
+            <svg id="companion-svg" class="w-5 h-5 transition-transform duration-surface-enter" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="7" cy="12" r="2.2" fill="#3730A3"></circle>
+              <circle cx="17" cy="7" r="2.2" fill="#6366F1"></circle>
+              <circle cx="17" cy="17" r="2.2" fill="#6366F1"></circle>
+              <path d="M9 11L15 8M9 13L15 16" stroke="#3730A3" stroke-width="1.5" stroke-linecap="round"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <span data-design-text-token="label-lg" class="block font-label text-label-lg text-text-primary truncate">Clinic Workflow Research</span>
+            <span data-design-text-token="label-sm" class="block font-mono text-label-sm text-text-secondary">AI-guided interview · ~3 mins</span>
+          </div>
+        </div>
+        <button type="button" onclick="exitInterview()" class="px-gutter-sm py-gutter-xs text-label-md text-text-secondary hover:text-text-primary rounded border border-border bg-surface shrink-0">
+          Exit
+        </button>
+      </header>
+
+      <div class="bg-surface-secondary border border-border rounded-lg p-gutter-md flex items-start gap-gutter-sm">
+        <i data-lucide="shield-check" class="w-4 h-4 text-primary mt-0.5 shrink-0" aria-hidden="true"></i>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">
+          You are participating in an AI-guided research interview on dental clinic scheduling. Your responses are voluntary, kept confidential, and used only to understand clinic workflows.
+        </p>
+      </div>
+
+      <div id="progress-wrap" class="flex flex-col gap-gutter-xs">
+        <div class="flex items-center justify-between">
+          <span id="step-label" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary tabular-nums">Question 2 of 4</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-text-secondary">Neutral inquiry</span>
+        </div>
+        <div class="w-full h-1.5 bg-surface-secondary rounded-full overflow-hidden">
+          <div id="progress-bar" class="h-full bg-primary-interaction rounded-full transition-all duration-state-change" style="width: 50%"></div>
+        </div>
+      </div>
+
+      <main id="question-card" class="bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <div>
+          <h1 id="question-text" data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-text-primary text-balance">
+            How does your front desk currently handle patient appointment reminders and rescheduling?
+          </h1>
+          <p id="question-helper" data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">
+            Please describe your current process, including any tools or manual steps your staff uses.
+          </p>
+        </div>
+
+        <div>
+          <label for="participant-answer" class="sr-only">Your response</label>
+          <textarea id="participant-answer" rows="4" placeholder="Type your response here..." class="w-full rounded border-border bg-surface text-body-md text-text-primary focus:border-primary-interaction focus:ring-primary-interaction">Our receptionist sends WhatsApp reminders manually each evening for the next day&#39;s bookings.</textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-border">
+          <button type="button" onclick="nextQuestion()" class="px-gutter-sm py-gutter-sm text-label-lg text-text-secondary hover:text-text-primary font-label shrink-0">
+            Skip question
+          </button>
+          <button type="button" onclick="nextQuestion()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded font-label shrink-0">
+            <span data-design-text-token="label-lg" class="text-label-lg">Submit response</span>
+            <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          </button>
+        </div>
+      </main>
+
+      <section id="confirmation-card" hidden class="bg-surface border border-border rounded-lg p-gutter-xl shadow-sm text-center flex flex-col items-center gap-gutter-md">
+        <div class="w-12 h-12 rounded-full bg-success-container text-on-success-container flex items-center justify-center">
+          <i data-lucide="check" class="w-6 h-6" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h2 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-text-primary">Thank you for your feedback</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-gutter-xs">
+            Your responses have been recorded safely. You may now close this window.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <footer class="w-full pt-gutter-lg text-center">
+      <span data-design-text-token="label-sm" class="font-mono text-label-sm text-text-secondary">Powered by FounderOps · Confidential Research</span>
+    </footer>
+  </div>
+
+  <script>
+    let step = 2;
+    function nextQuestion() {
+      const comp = document.getElementById('companion-svg');
+      if (comp) comp.style.transform = step === 2 ? 'rotate(60deg)' : 'rotate(120deg)';
+      if (step === 2) {
+        step = 3;
+        document.getElementById('step-label').textContent = 'Follow-up · Question 3 of 4';
+        document.getElementById('progress-bar').style.width = '75%';
+        document.getElementById('question-text').textContent = 'Roughly how much staff time does that manual WhatsApp process take each day, and what happens when patients do not reply?';
+        document.getElementById('question-helper').textContent = 'Adaptive follow-up based on your previous answer.';
+        document.getElementById('participant-answer').value = '';
+      } else {
+        document.getElementById('question-card').hidden = true;
+        document.getElementById('progress-wrap').hidden = true;
+        document.getElementById('confirmation-card').hidden = false;
+      }
+    }
+    function exitInterview() {
+      document.getElementById('question-card').hidden = true;
+      document.getElementById('progress-wrap').hidden = true;
+      document.getElementById('confirmation-card').hidden = false;
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,130 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --color-primary: #3730A3;
+  --color-on-primary: #FFFFFF;
+  --color-primary-interaction: #4F46E5;
+  --color-on-primary-interaction: #FFFFFF;
+  --color-primary-container: #EEF2FF;
+  --color-on-primary-container: #3730A3;
+  --color-electric-indigo: #6366F1;
+  --color-soft-lavender: #C7D2FE;
+  --color-ice-blue: #DBEAFE;
+  --color-background: #F8FAFC;
+  --color-on-background: #0F172A;
+  --color-surface: #FFFFFF;
+  --color-on-surface: #0F172A;
+  --color-surface-secondary: #F1F5F9;
+  --color-on-surface-secondary: #0F172A;
+  --color-surface-hover: #F8FAFC;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748B;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+  --color-success: #059669;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #ECFDF5;
+  --color-on-success-container: #047857;
+  --color-warning: #D97706;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FFFBEB;
+  --color-on-warning-container: #B45309;
+  --color-critical: #DC2626;
+  --color-on-critical: #FFFFFF;
+  --color-critical-container: #FEF2F2;
+  --color-on-critical-container: #B91C1C;
+  --color-info: #0369A1;
+  --color-on-info: #FFFFFF;
+  --color-info-container: #F0F9FF;
+  --color-on-info-container: #0369A1;
+
+  --font-headline: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-title: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-label: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-regression-trace: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  [hidden] {
+    display: none !important;
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* React Flow theme alignment with FounderOps light indigo palette */
+.founderops-flow .react-flow__controls {
+  border: 1px solid #E2E7EF;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(23, 32, 51, 0.06);
+  overflow: hidden;
+}
+
+.founderops-flow .react-flow__controls-button {
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E7EF;
+  color: #172033;
+}
+
+.founderops-flow .react-flow__controls-button:hover {
+  background: #F8FAFC;
+}
+
+.founderops-flow .react-flow__minimap {
+  border: 1px solid #E2E7EF;
+  border-radius: 8px;
+  background: #F6F7FB;
+}
+
+@keyframes traceEdge {
+  from {
+    stroke-dashoffset: 180;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dashFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.edge-trace-active {
+  stroke-dasharray: 180;
+  animation: traceEdge 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.edge-broken-flow {
+  stroke-dasharray: 6 6;
+  animation: dashFlow 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-trace-active,
+  .edge-broken-flow {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
