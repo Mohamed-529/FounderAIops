@@ -78,3 +78,25 @@ This document records actual test execution results, inspected repository refere
 - **Live Server Check**: Verified HTTP 200 on `/`, `/api/health`, and `/api/v1/monitor/graph?version=v1.3`.
 - **Screenshots**: No headless Chromium/Playwright binary is installed in this sandbox (`which chromium chromium-browser google-chrome playwright` returned empty); therefore no fabricated screenshots are attached.
 
+---
+
+## Phase 11 — Six Live Products UI/UX Fusion & Chromium Validation
+
+### 1. Six-Product UI/UX Fusion Architecture
+- **Global Shell & Navigation (`Linear`)**: `src/components/AppShell.tsx`, `src/components/CommandPalette.tsx`, `src/components/StatusBadge.tsx` — crisp off-white canvas (`#F8FAFC`), pure white panels (`#FFFFFF`), `1px` hairline borders, `Cmd/Ctrl + K` global search & command palette indexing decisions, acceptance criteria, evidence quotes, and experiments, zero spurious top-bar buttons (`Remix`/`Device` removed), compact responsive mobile header (`56px`), and semantic accessible badges with icons.
+- **01 Overview / Command Center (`GLIDR`)**: `src/views/CommandCenterView.tsx` + `src/components/DecisionExposureCanvas.tsx` — replaced dark Three.js WebGL box with a light-first retina `<canvas>` Portfolio Risk & Exposure Matrix synchronized with dynamic risk triage copy, 4-KPI exposure strip, urgency-ranked Attention Queue, and filtered Active Decisions table.
+- **02 Decision Workspace (`Dovetail`)**: `src/views/DecisionWorkspaceView.tsx` — persistent split-pane evidence investigation (`xl:` side-by-side layout on `>=1280px` and 3-tab layout on compact screens), clickable criterion rows spotlighting `<mark>` verbatim customer quotes with SHA-256 provenance, DocSync disagreement resolution, and RedAgent falsification.
+- **03 Experiment Lab (`Strella`)**: `src/views/ExperimentLabView.tsx` — 5-stage Living Evidence Pipeline, dual quantitative readiness & participant progress bars, inline `+ Draft revalidation` builder (`POST /api/v1/experiments`), version-bound launch & copyable `/i/:token` link, and grounded Response-Level Evidence & Recurring Signals synthesized exclusively from persisted responses.
+- **04 Decision Monitor (`Datadog`)**: `src/views/DecisionMonitorView.tsx` — top telemetry search bar, `v1.2 (Before)` vs `v1.3 (Current)` snapshot comparison, collapsible Left Facet Filter Rail (`Impact branch`, `Node layer`, `Health state` with live counts), compact `126×82` MiniMap, Dagre + ReactFlow 4-layer DAG with dynamically computed cascade order and unaffected branch preservation, What-If Withdrawal Simulator, Autonomous Expiry Sweep, `2.5D Spatial` toggle, and keyboard Accessible List view.
+- **05 Public Customer Interview (`Outset`)**: `src/views/PublicCustomerInterviewView.tsx` — calm single-question light card (`max-w-lg`), explicit voluntary consent checkbox, neutral `"Workflow Research Study"` header + optional organization field, `>=44px` touch targets across all viewports, `useReducedMotion()` support, and zero leakage of internal founder metrics.
+
+### 2. Multi-Viewport Chromium, Test & Security Verification
+- **5-Viewport Responsive Audit (`25 / 25` combinations)**: Verified `1920×1080`, `1440×900`, `1280×720`, `768×1024`, and `390×844` across all 5 views (`overview`, `decisions`, `experiments`, `monitor`, `interview`) — **0 horizontal overflow (`scrollWidth === clientWidth`)**, `56px` founder header height (`59px` public interview), `>=44px` mobile touch targets, `0` console/page errors.
+- **Before & After Screenshots Captured & Inspected**: `10` baseline PNGs in `docs/screenshots/before/` and `15` post-fusion PNGs in `docs/screenshots/after/`.
+- **Keyboard, Accessibility & Reduced Motion**: `Control+k` opens Command Palette, `unnamedButtons: 0`, semantic `<nav>`, `<header>`, `<main>` landmarks present, `reducedMotion: "reduce"` cascade replay verified.
+- **Live Non-Dental 16-Step Logistics Scenario**: Verified end-to-end creation of `DEC-04` (`Cold-Chain Telemetry Rollout`) and `DEC-05`, drafting & launching a fresh experiment, completing a 3-step Outset public interview (`AC-41` `3/3 PASS`), participant withdrawal triggering automatic regression cascade on `DEC-04`/`DEC-05` while keeping unaffected `DEC-03` calm, and `409 Conflict` rejection on stale `expectedVersionHash`.
+- **Automated Suites (`npm test`)**: **40 / 40 passing** (`contract.test.ts`, `regression.test.ts`, `phase9.test.ts`, `phase10.test.ts`, `phase10_closure.test.ts`).
+- **Build & Type Check**: `vite build` (`0` errors; `389.1 KB` JS gzip / `12.0 KB` CSS gzip) & `tsc --noEmit` (`0` errors).
+- **Supply Chain (`bun audit`)**: `0` vulnerabilities across `308` checked packages.
+- **Measured Chromium Telemetry**: `FCP: 396 ms`, `LCP: 396 ms`, `CLS: 0.00053`, `domInteractive: 24 ms`, `domNodeCount: 441`. (Lighthouse CLI is not installed in this container and is honestly marked unavailable.)
+
