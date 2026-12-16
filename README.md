@@ -1,57 +1,125 @@
-# FounderOps AI — Signal-to-Decision Engine (Phase 1 + Phase 2)
+# FounderOps — Autonomous Business Decision Regression Engine
 
-**Precision Over Scale:** Small-scale (1 founder mission, 5–8 real businesses per run), 100% production-grade accuracy with zero toy-prototype shortcuts.
+FounderOps is a full-stack decision intelligence platform that continuously validates business decisions against living customer evidence, automatically propagates evidence withdrawals/expiries/contradictions through a typed directed acyclic dependency graph (DAG), preserves unaffected decision branches, and requires version-bound human founder approval before launching targeted revalidation experiments.
+
+## Core Capabilities
+
+- **Autonomous Decision Regression Engine**: Deterministic topological evaluation (`PASS`, `FAIL`, `UNKNOWN`, `NEEDS_REVIEW`) across typed `Evidence -> Acceptance Criterion -> Assumption -> Decision` graphs with cycle detection, reverse dependency traversal, immutable SHA-256 before/after snapshots, and stale-approval invalidation.
+- **Zero-Fabrication Exact Provenance**: Character-offset exact substring verification against raw transcripts and SSRF-hardened bounded HTTP sources (`0%` fabricated quote acceptance).
+- **Hybrid 4-Class Evidence Classification**: Deterministic fail-closed security & negation guards (`MALICIOUS_INJECTION`, `CONTRADICTORY`, `AMBIGUOUS`, `SUPPORTING`) paired with live `gemini-3.5-flash-lite` semantic fallback (`store: false`, calibrated `>= 0.78` abstention gate, `$0.00` free-tier runtime cost).
+- **Version-Bound Founder Judgment**: Optimistic concurrency (`expectedVersionHash` -> `409 Conflict` on stale state), mandatory override rationale, immutable approval snapshots, and hard founder approval gates before any external experiment launches.
+- **Consent-Gated Public Participant Interviews**: Zero internal metadata leakage on `/i/:token`, live Gemini non-leading adaptive follow-ups, exit-early non-counting (`ABANDONED`), and closed-loop participant withdrawal that immediately reopens affected founder decisions.
+
+---
 
 ## Architecture
 
-### Phase 1: FastAPI + MongoDB 7-Stage Engine (`founderops/`)
-1. **Goal Interpreter** (`founderops/pipeline/interpreter.py`) — Converts founder input into a structured `MissionSpec` JSON.
-2. **Research Planner** (`founderops/pipeline/planner.py`) — Generates high-precision search queries and bounded fetch plan.
-3. **Signal Discovery Agent** (`founderops/pipeline/discovery_agent.py` + `founderops/discovery/`)
-   - Strict separation of real business websites vs. directories/aggregators (`Practo`, `Justdial`, `Sulekha`, `Lybrate`, `MyUpchar`, social profiles, and listicles).
-   - **Deterministic HTML Signal Extraction** *before* `soup.get_text()`: inspects raw HTML attributes for WhatsApp links/widgets (`wa.me/`, `api.whatsapp.com`, widget scripts), booking iframes/engines (`calendly`, `practo`, `ekacare`, `/book-appointment` forms), `tel:` phone-only links, high-signal internal subpages, and JS-shell detection.
-   - **Bounded Same-Domain 2-Page Inspection**: homepage + up to 1–2 high-signal subpages (`/appointment`, `/book`, `/careers`, `/contact`) within a hard global fetch cap (12–15 pages).
-4. **Epistemic Evidence Verifier** (`founderops/pipeline/verifier.py`) — Combines Python HTML observations with constrained Gemini extraction, validating every LLM quote verbatim against fetched page text and trapping failed claims in `invalid_evidence`.
-5. **Qualification & Trade-Off Synthesizer** (`founderops/pipeline/qualifier.py`) — Honest adversarial qualification (`QUALIFIED` vs. factual `DISQUALIFIED` vs. `INSUFFICIENT_EVIDENCE`) + counterfactual Strategic Checkpoint grounded in patterns observed in *that exact run*.
-   - **SYSTEM PAUSED: HUMAN DECISION CHECKPOINT** (`AWAITING_FOUNDER_DECISION`)
-6. **Execution Agent** (`founderops/pipeline/executor.py`) — Runs only after the founder submits a checkpoint decision; generates draft-only, evidence-anchored outreach grounded strictly in verified facts + chosen/custom strategy.
-7. **Audit & Telemetry Logger** (`founderops/pipeline/audit.py`) — Records latencies, measured Gemini token usage, provenance counts, and verifies the 5-point Output Accuracy Contract.
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, React Router, `@xyflow/react` + `@dagrejs/dagre` (live DAG & snapshot diff), Three.js (3D Spatial Decision Gyroscope), `motion`.
+- **Backend**: Node.js 22+, Express 4, Zod 4 validation, HMAC-SHA256 Bearer sessions + `scrypt` passcode verification, SSE real-time updates, durable retry/lease job runner.
+- **AI Model**: Google Gemini API (`@google/genai` Interactions API) running **`gemini-3.5-flash-lite`** (officially free-tier eligible, `store: false`).
+- **Database**: MongoDB Atlas (`mongodb` official driver) in production; fail-closed startup in `NODE_ENV=production` refuses to silently fall back to local storage.
 
-### Phase 2: Founder Decision Workbench (`frontend/`)
-- React + Vite + TypeScript + Tailwind CSS UI (`frontend/src/`)
-- Live 7-stage pipeline stepper, Mission Launcher & saved history, Evidence-First Lead Cards (with deterministic HTML signals, clickable code-verified observations, and trapped `invalid_evidence`), Interactive Human Decision Checkpoint (counterfactual options, custom strategy override, lead include/exclude checkboxes), Draft-Only Outreach cards with copy-to-clipboard, Stage 7 Accuracy Contract scorecard, and a **Live HTML Signal Probe** tab (`/api/v1/discovery/probe`, works with zero LLM key).
+See [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the complete system diagram and data flow.
 
-## Quickstart (Windows PowerShell)
+---
 
-### 1. Backend (FastAPI)
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-# Edit .env locally to add GEMINI_API_KEY (and optional TAVILY_API_KEY, MONGODB_URI)
-uvicorn main:app --reload
-```
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- Health check: `GET http://127.0.0.1:8000/health`
+## Quick Start (Local Development)
 
-### 2. Frontend (React + Vite)
-```powershell
-cd frontend
+### Prerequisites
+- **Node.js** `>= 22.0.0`
+- **npm** `>= 10.0.0`
+- A free-tier **Google Gemini API key** from Google AI Studio
+- A **MongoDB Atlas** free M0 cluster connection string (required for production; local development falls back to `.founderops_store.json` only when `NODE_ENV !== 'production'`)
+
+### 1. Install Dependencies
+```bash
 npm install
+```
+
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and populate all four required secrets:
+
+```bash
+cp .env.example .env
+```
+
+```env
+GEMINI_API_KEY="your-gemini-api-key"
+MONGODB_URI="mongodb+srv://<username>:<url-encoded-password>@<cluster>.mongodb.net/founderops?retryWrites=true&w=majority"
+FOUNDEROPS_ADMIN_PASSCODE="your-strong-founder-passcode"
+SESSION_SECRET="your-random-32-plus-character-signing-secret"
+APP_URL="http://localhost:3000"
+NODE_ENV="development"
+PORT="3000"
+```
+
+> **MongoDB Atlas tip**: If your database password contains special characters (`@`, `#`, `:`, `/`, `%`, `?`), URL-encode them in `MONGODB_URI`, and verify your Atlas Network Access IP allowlist and Database Access `readWrite` permissions.
+
+### 3. Run Development Server
+```bash
 npm run dev
 ```
-- Open `http://localhost:5173` (proxies `/api` and `/health` automatically to `http://127.0.0.1:8000`).
+The full-stack app (Express API + Vite frontend) runs at `http://localhost:3000`.
 
-## Deployment (Free Tier)
-- **Backend (Render):** Use [`render.yaml`](render.yaml) — set `GEMINI_API_KEY`, optional `TAVILY_API_KEY`, and `MONGODB_URI` in Render Environment Variables.
-- **Frontend (Vercel):** Import `frontend/` root directory (includes [`frontend/vercel.json`](frontend/vercel.json)) and set `VITE_API_BASE_URL` to your deployed Render backend URL.
+- Health endpoint: `GET /api/health`
+- Production readiness probe (fails closed with HTTP `503` in production if any secret or MongoDB Atlas is unavailable): `GET /api/ready`
 
-## Verification
-```powershell
-# Backend tests
-.\.venv\Scripts\pytest.exe -v
+---
 
-# Frontend TypeScript + production bundle check
-cd frontend && npm run build
+## Verification, Benchmarks & Testing
+
+### Unit, Contract, Security & Regression Tests (35 automated tests)
+```bash
+npm test
 ```
+
+### Quantitative Benchmark Suite (Provenance, Classification, Regression DAG)
+```bash
+npm run benchmark
+```
+
+### Type Check & Production Build
+```bash
+npm run lint
+npm run build
+```
+
+### Playwright End-to-End Browser Suite (Chromium-enabled environments)
+```bash
+npm install -D @playwright/test
+npx playwright install chromium
+npm run test:e2e
+```
+To target a live deployed URL instead of a local server:
+```bash
+PLAYWRIGHT_BASE_URL="https://your-deployed-url" \
+FOUNDEROPS_ADMIN_PASSCODE="your-passcode" \
+npm run test:e2e
+```
+
+---
+
+## Production Deployment
+
+1. Build the frontend bundle:
+   ```bash
+   npm run build
+   ```
+2. Set production environment variables (`NODE_ENV=production`, `MONGODB_URI`, `GEMINI_API_KEY`, `FOUNDEROPS_ADMIN_PASSCODE`, `SESSION_SECRET`, `APP_URL`, `PORT=3000`).
+3. Start the production server:
+   ```bash
+   npm start
+   ```
+4. Verify `/api/ready` returns HTTP `200` with `"ready": true` and `"storageEngine": "mongodb"`. If any secret is missing or MongoDB Atlas is unreachable in `NODE_ENV=production`, startup deliberately fails closed (`PRODUCTION_FAIL_CLOSED`).
+
+---
+
+## Documentation & Hackathon Artifacts
+
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — System architecture & Mermaid data-flow diagram
+- [`docs/AI_DISCLOSURE.md`](./docs/AI_DISCLOSURE.md) — Transparent Gemini usage, deterministic boundaries & free-tier compliance
+- [`docs/TIME_SAVED_REPORT.md`](./docs/TIME_SAVED_REPORT.md) — Measured latencies, step reduction, live token counts & `$0.00` runtime cost
+- [`docs/HUMAN_JUDGMENT_REPORT.md`](./docs/HUMAN_JUDGMENT_REPORT.md) — Version-bound approvals, stale-state guards & human-in-the-loop auditability
+- [`docs/RESPONSIBLE_AI_AND_PRIVACY.md`](./docs/RESPONSIBLE_AI_AND_PRIVACY.md) — Consent gates, zero internal leakage, withdrawal-to-regression loop & security hardening
+- [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — 10 Winning X-Factors, judging criteria alignment, 3-minute demo script & Devpost submission copy
+- [`PHASE_10_RELEASE_REPORT.md`](./PHASE_10_RELEASE_REPORT.md) — Final release verification evidence, blind evaluation metrics & remaining blockers

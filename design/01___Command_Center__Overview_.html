@@ -1,0 +1,646 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Command Center — FounderOps</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="f1c6bf0f5647ecde===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#3730A3',
+        'on-primary': '#FFFFFF',
+        'primary-interaction': '#4F46E5',
+        'on-primary-interaction': '#FFFFFF',
+        'primary-container': '#EEF2FF',
+        'on-primary-container': '#3730A3',
+        'electric-indigo': '#6366F1',
+        'soft-lavender': '#C7D2FE',
+        'ice-blue': '#DBEAFE',
+        'background': '#F6F7FB',
+        'on-background': '#172033',
+        'surface': '#FFFFFF',
+        'on-surface': '#172033',
+        'surface-secondary': '#EEF1F7',
+        'on-surface-secondary': '#172033',
+        'surface-hover': '#F8FAFC',
+        'text-primary': '#172033',
+        'text-secondary': '#526075',
+        'text-muted': '#64748B',
+        'border': '#E2E7EF',
+        'border-strong': '#CBD5E1',
+        'success': '#047857',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#047857',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#B45309',
+        'critical': '#DC2626',
+        'on-critical': '#FFFFFF',
+        'critical-container': '#FEF2F2',
+        'on-critical-container': '#D92626',
+        'info': '#0369A1',
+        'on-info': '#FFFFFF',
+        'info-container': '#F0F9FF',
+        'on-info-container': '#0369A1',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'regression-trace': '800ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'regression-trace': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'regression-trace': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+  <style>
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+  <div class="min-h-screen flex bg-background">
+    <!-- Persistent Sidebar (224px on desktop) -->
+    <aside class="hidden lg:flex w-56 shrink-0 min-h-screen bg-surface border-r border-border flex-col justify-between">
+      <div>
+        <div class="h-16 px-gutter-md flex items-center gap-gutter-sm border-b border-border">
+          <svg class="w-7 h-7 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <rect width="28" height="28" rx="7" fill="#3730A3"></rect>
+            <circle cx="9" cy="14" r="2.25" stroke="#FFFFFF" stroke-width="1.75"></circle>
+            <circle cx="19" cy="9" r="2.25" stroke="#FFFFFF" stroke-width="1.75"></circle>
+            <circle cx="19" cy="19" r="2.25" stroke="#FFFFFF" stroke-width="1.75"></circle>
+            <path d="M11 13L17 10M11 15L17 18" stroke="#A5B4FC" stroke-width="1.5" stroke-linecap="round"></path>
+          </svg>
+          <div class="min-w-0">
+            <span data-design-text-token="title-md" class="block font-headline text-title-md text-text-primary leading-tight">FounderOps</span>
+            <span data-design-text-token="label-sm" class="block font-mono text-label-sm text-text-secondary truncate">DentalOps · Demo</span>
+          </div>
+        </div>
+
+        <nav aria-label="Primary navigation" class="p-gutter-sm flex flex-col gap-gutter-xs">
+          <a href="../command-center/CommandCenter.html" aria-current="page" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded bg-primary-container text-on-primary-container font-label transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <i data-lucide="layout-dashboard" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="text-label-lg">Overview</span>
+            </span>
+          </a>
+          <a href="../decision-workspace/DecisionWorkspace.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary font-label transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <i data-lucide="scale" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="text-label-lg">Decisions</span>
+            </span>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center min-w-[20px] h-5 px-gutter-xs rounded-full bg-surface text-on-primary-container border border-border font-mono tabular-nums">
+              <span data-design-text-token="label-sm" class="text-label-sm">2</span>
+            </span>
+          </a>
+          <a href="../experiment-lab/ExperimentLab.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary font-label transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <i data-lucide="flask-conical" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="text-label-lg">Experiments</span>
+            </span>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center justify-center min-w-[20px] h-5 px-gutter-xs rounded-full bg-surface text-on-primary-container border border-border font-mono tabular-nums">
+              <span data-design-text-token="label-sm" class="text-label-sm">1</span>
+            </span>
+          </a>
+          <a href="../decision-monitor/DecisionMonitor.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-text-secondary hover:bg-surface-secondary hover:text-text-primary font-label transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-sm">
+              <i data-lucide="git-fork" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="text-label-lg">Monitor</span>
+            </span>
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Regression alert active" class="inline-block w-2 h-2 rounded-full bg-critical text-critical"></span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-sm border-t border-border">
+        <button type="button" onclick="toggleProfileMenu()" class="w-full flex items-center justify-between p-gutter-sm rounded hover:bg-surface-secondary transition-colors duration-state-change text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">AM</div>
+            <div class="min-w-0">
+              <span data-design-text-token="label-md" class="block font-label text-label-md text-text-primary truncate">Aarav Mehta</span>
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-text-secondary truncate">Founder · Workspace</span>
+            </div>
+          </div>
+          <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 text-text-secondary shrink-0" aria-hidden="true"></i>
+        </button>
+        <div id="profile-popover" hidden class="mt-gutter-xs p-gutter-xs bg-surface border border-border rounded shadow-md flex flex-col gap-gutter-xs">
+          <a href="#" class="px-gutter-sm py-gutter-xs rounded hover:bg-surface-secondary text-body-sm text-text-primary">Workspace controls</a>
+          <a href="#" class="px-gutter-sm py-gutter-xs rounded hover:bg-surface-secondary text-body-sm text-text-primary">Account settings</a>
+          <a href="#" class="px-gutter-sm py-gutter-xs rounded hover:bg-surface-secondary text-body-sm text-text-secondary">Help &amp; documentation</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="min-h-16 px-gutter-md lg:px-gutter-xl py-gutter-sm bg-surface border-b border-border flex flex-wrap items-center justify-between gap-gutter-md shrink-0">
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary">Command Center</h1>
+          <span class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-secondary border border-border font-mono text-mono-sm text-text-secondary">
+            Illustrative scenario
+          </span>
+        </div>
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="openNewDecisionDrawer()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded font-label transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction focus-visible:ring-offset-2 shrink-0">
+            <i data-lucide="plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="text-label-lg">New decision</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-xl max-w-[1216px] w-full mx-auto flex flex-col gap-gutter-lg min-w-0">
+        <!-- Asymmetric Hero: Living Decision Core -->
+        <section aria-label="Living Decision Core" class="relative bg-surface border border-border rounded-xl p-gutter-lg lg:p-gutter-xl shadow-sm overflow-hidden">
+          <!-- Soft Atmospheric Backdrop -->
+          <div class="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-soft-lavender/40 opacity-60" aria-hidden="true"></div>
+          <div class="pointer-events-none absolute -bottom-24 right-24 w-72 h-72 rounded-full bg-ice-blue/50 opacity-50" aria-hidden="true"></div>
+
+          <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+            <!-- Left Editorial Story & Action -->
+            <div class="lg:col-span-7 flex flex-col gap-gutter-md">
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-primary-container text-on-primary-container font-mono text-label-sm">SPATIAL INTELLIGENCE</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary tabular-nums">Synced 07:50 IST</span>
+              </div>
+              <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary text-balance">
+                Your decisions should evolve when your evidence does.
+              </h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary max-w-prose">
+                FounderOps continuously investigates commitments, verifies real-world evidence, and detects when previously approved decisions become invalid.
+              </p>
+
+              <!-- 6-Stage Lifecycle Strip -->
+              <div class="flex flex-wrap items-center gap-gutter-xs text-label-md font-mono text-text-secondary pt-gutter-xs">
+                <span class="px-gutter-xs py-0.5 rounded bg-surface-secondary text-text-primary">Commit</span>
+                <span aria-hidden="true">→</span>
+                <span class="px-gutter-xs py-0.5 rounded bg-surface-secondary text-text-primary">Investigate</span>
+                <span aria-hidden="true">→</span>
+                <span class="px-gutter-xs py-0.5 rounded bg-surface-secondary text-text-primary">Verify</span>
+                <span aria-hidden="true">→</span>
+                <span class="px-gutter-xs py-0.5 rounded bg-surface-secondary text-text-primary">Decide</span>
+                <span aria-hidden="true">→</span>
+                <span class="px-gutter-xs py-0.5 rounded bg-surface-secondary text-text-primary">Monitor</span>
+                <span aria-hidden="true">→</span>
+                <span class="px-gutter-xs py-0.5 rounded bg-critical-container text-on-critical-container">Revalidate</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs">
+                <button type="button" onclick="openNewDecisionDrawer()" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded font-label transition-colors duration-state-change">
+                  <i data-lucide="plus" class="w-4 h-4" aria-hidden="true"></i>
+                  <span data-design-text-token="label-lg" class="text-label-lg">New decision</span>
+                </button>
+                <a href="../decision-monitor/DecisionMonitor.html" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm bg-surface hover:bg-surface-hover text-text-primary border border-border rounded font-label transition-colors duration-state-change">
+                  <span data-design-text-token="label-lg" class="text-label-lg">Inspect regression cascade</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- Right Interactive 2.5D/3D Decision Core -->
+            <div class="lg:col-span-5 flex flex-col items-center gap-gutter-sm">
+              <div id="decision-core-stage" onmousemove="tiltCore(event)" onmouseleave="resetCore()" class="relative w-full max-w-[340px] h-[250px] flex items-center justify-center rounded-xl bg-surface-secondary/70 border border-border p-gutter-md" style="perspective: 900px;">
+                <div id="decision-core-sculpture" class="relative w-52 h-52 flex items-center justify-center transition-transform duration-surface-enter" style="transform-style: preserve-3d;">
+                  <!-- Outer Orbital Ring -->
+                  <div class="absolute inset-2 rounded-full border border-primary/25" style="transform: rotateX(62deg) rotateZ(12deg);"></div>
+                  <!-- Inner Orbital Ring -->
+                  <div class="absolute inset-7 rounded-full border border-electric-indigo/40" style="transform: rotateY(54deg) rotateX(18deg);"></div>
+                  <!-- Central Translucent Indigo Core -->
+                  <div class="w-20 h-20 rounded-xl bg-primary-container border border-primary/40 shadow-md flex flex-col items-center justify-center" style="transform: translateZ(18px) rotate(45deg);">
+                    <div class="-rotate-45 text-center">
+                      <span class="block font-mono text-label-sm text-primary">CORE</span>
+                      <span class="block font-mono text-label-sm text-text-secondary">3 ACTIVE</span>
+                    </div>
+                  </div>
+
+                  <!-- Interactive Orbital Nodes -->
+                  <button type="button" onmouseenter="inspectCoreNode(&#39;DEC-01 · Dental SaaS · REVALIDATION (₹2,00,000)&#39;)" onclick="window.location.href=&#39;../decision-workspace/DecisionWorkspace.html&#39;" class="absolute top-2 right-3 px-gutter-sm py-gutter-xs rounded-full bg-critical-container border border-critical text-on-critical-container font-mono text-label-sm shadow-sm hover:scale-105 transition-transform duration-state-change" style="transform: translateZ(32px);">
+                    DEC-01 · FAIL
+                  </button>
+                  <button type="button" onmouseenter="inspectCoreNode(&#39;EV-04 · SmileCare Interview · VERIFIED&#39;)" onclick="window.location.href=&#39;../decision-workspace/DecisionWorkspace.html&#39;" class="absolute bottom-3 left-2 px-gutter-sm py-gutter-xs rounded-full bg-success-container border border-success text-on-success-container font-mono text-label-sm shadow-sm hover:scale-105 transition-transform duration-state-change" style="transform: translateZ(26px);">
+                    EV-04 · PASS
+                  </button>
+                  <button type="button" onmouseenter="inspectCoreNode(&#39;DEC-03 · Annual Pricing · NEEDS REVIEW&#39;)" onclick="window.location.href=&#39;../decision-workspace/DecisionWorkspace.html&#39;" class="absolute top-6 left-1 px-gutter-sm py-gutter-xs rounded-full bg-warning-container border border-warning text-on-warning-container font-mono text-label-sm shadow-sm hover:scale-105 transition-transform duration-state-change" style="transform: translateZ(20px);">
+                    DEC-03 · REVIEW
+                  </button>
+                </div>
+              </div>
+              <div id="core-inspector" class="w-full max-w-[340px] px-gutter-sm py-gutter-xs rounded bg-surface-secondary border border-border font-mono text-mono-sm text-text-secondary text-center truncate">
+                DEC-01 · Dental SaaS · REVALIDATION (₹2,00,000)
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4 Summary Metrics -->
+        <section aria-label="Decision summary metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Active decisions</h2>
+              <i data-lucide="layers" class="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true"></i>
+            </header>
+            <div>
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary tabular-nums">3</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">1 reopened, 2 in evaluation</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Pending reviews</h2>
+              <i data-lucide="user-check" class="w-4 h-4 text-warning shrink-0" aria-hidden="true"></i>
+            </header>
+            <div>
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary tabular-nums">2</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">1 decision gate, 1 experiment</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-critical/30 rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md text-critical">Requiring revalidation</h2>
+              <i data-lucide="alert-octagon" class="w-4 h-4 text-critical shrink-0" aria-hidden="true"></i>
+            </header>
+            <div>
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-critical tabular-nums">1</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">Pilot commitment withdrawn</p>
+            </div>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md text-text-secondary">Capital exposure</h2>
+              <i data-lucide="indian-rupee" class="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true"></i>
+            </header>
+            <div>
+              <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-text-primary tabular-nums">₹3,45,000</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary mt-gutter-xs">₹2,00,000 linked to regression</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- Attention Queue -->
+        <section aria-label="Attention queue" class="bg-surface border border-border rounded-lg shadow-sm overflow-hidden">
+          <div class="px-gutter-lg py-gutter-md bg-surface border-b border-border flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-sm">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-text-primary">Attention queue</h2>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">Ranked by urgency</span>
+            </div>
+          </div>
+
+          <div class="divide-y divide-border">
+            <div class="p-gutter-lg flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md bg-critical-container/25">
+              <div class="flex items-start gap-gutter-md min-w-0">
+                <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-critical-container text-on-critical-container border border-critical/20 font-mono shrink-0 mt-0.5">
+                  <i data-lucide="x-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm" class="text-label-sm">REGRESSION</span>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-gutter-sm flex-wrap">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Dental appointment automation SaaS</h3>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">DEC-01 · ₹2,00,000 · 60 days</span>
+                  </div>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-gutter-xs max-w-prose">
+                    DentCare Clinic withdrew their pilot commitment 2 hours ago. Verified pilot count dropped from 3 to 2, failing acceptance criterion AC-04.
+                  </p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <a href="../decision-monitor/DecisionMonitor.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-surface hover:bg-surface-hover text-text-primary border border-border rounded font-label transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-lg" class="text-label-lg">Inspect impact</span>
+                </a>
+                <a href="../decision-workspace/DecisionWorkspace.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded font-label transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-lg" class="text-label-lg">Review decision</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="p-gutter-lg flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md bg-surface">
+              <div class="flex items-start gap-gutter-md min-w-0">
+                <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning/20 font-mono shrink-0 mt-0.5">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  <span data-design-text-token="label-sm" class="text-label-sm">APPROVAL</span>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-gutter-sm flex-wrap">
+                    <h3 data-design-text-token="title-md" class="font-title text-title-md text-text-primary">Targeted pilot revalidation interviews</h3>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">EXP-05 · ₹2,500 · 7 days</span>
+                  </div>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-text-secondary mt-gutter-xs max-w-prose">
+                    Prepared to recover 1 verified dental clinic pilot commitment. Requires founder approval before activating the public interview link.
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm shrink-0">
+                <a href="../experiment-lab/ExperimentLab.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm bg-surface hover:bg-surface-hover text-text-primary border border-border rounded font-label transition-colors duration-state-change shrink-0">
+                  <span data-design-text-token="label-lg" class="text-label-lg">Approve experiment</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Active Decisions Table -->
+        <section aria-label="Active decisions">
+          <div class="flex items-center justify-between mb-gutter-sm">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary">Active decisions</h2>
+            <a href="../decision-workspace/DecisionWorkspace.html" class="font-label text-label-lg text-primary-interaction hover:text-primary">Open workspace</a>
+          </div>
+          <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-surface border border-border rounded-lg overflow-x-auto shadow-sm">
+            <table class="w-full text-left border-collapse min-w-[680px]">
+              <thead class="bg-surface-secondary border-b border-border">
+                <tr>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-text-secondary">
+                    <span data-design-text-token="label-md" class="text-label-md">Decision</span>
+                  </th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-text-secondary">
+                    <span data-design-text-token="label-md" class="text-label-md">Acceptance tests</span>
+                  </th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-text-secondary">
+                    <span data-design-text-token="label-md" class="text-label-md">Status</span>
+                  </th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-text-secondary text-right">
+                    <span data-design-text-token="label-md" class="text-label-md">Exposure</span>
+                  </th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-text-secondary text-right">
+                    <span data-design-text-token="label-md" class="text-label-md">Next action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                <tr class="hover:bg-surface-hover transition-colors duration-state-change">
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-design-text-token="body-md" class="block text-body-md text-text-primary">Dental appointment automation SaaS</span>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">DEC-01 · 60-day launch</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md font-mono tabular-nums">
+                    <div class="flex items-center gap-gutter-sm">
+                      <div class="flex items-center gap-0.5" aria-hidden="true">
+                        <span class="w-3 h-1.5 rounded-sm bg-success"></span>
+                        <span class="w-3 h-1.5 rounded-sm bg-success"></span>
+                        <span class="w-3 h-1.5 rounded-sm bg-success"></span>
+                        <span class="w-3 h-1.5 rounded-sm bg-critical"></span>
+                      </div>
+                      <span data-design-text-token="mono-sm" class="text-mono-sm text-text-primary">3/4 PASS · 1 FAIL</span>
+                    </div>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-critical-container text-on-critical-container border border-critical/20 font-mono">
+                      <i data-lucide="x-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-sm" class="text-label-sm">REVALIDATION</span>
+                    </span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right font-mono tabular-nums">
+                    <span data-design-text-token="mono-md" class="text-mono-md text-text-primary">₹2,00,000</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right">
+                    <a href="../decision-workspace/DecisionWorkspace.html" class="font-label text-primary-interaction hover:text-primary">
+                      <span data-design-text-token="label-lg" class="text-label-lg">Review regression</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr class="hover:bg-surface-hover transition-colors duration-state-change">
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-design-text-token="body-md" class="block text-body-md text-text-primary">Clinic onboarding specialist hire</span>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">DEC-02 · Dependent on DEC-01</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md font-mono tabular-nums">
+                    <span data-design-text-token="mono-sm" class="text-mono-sm text-text-secondary">1/3 PASS · 2 UNKNOWN</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-surface-secondary text-text-secondary border border-border font-mono">
+                      <i data-lucide="pause-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-sm" class="text-label-sm">PAUSED</span>
+                    </span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right font-mono tabular-nums">
+                    <span data-design-text-token="mono-md" class="text-mono-md text-text-primary">₹95,000</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right">
+                    <a href="../decision-monitor/DecisionMonitor.html" class="font-label text-primary-interaction hover:text-primary">
+                      <span data-design-text-token="label-lg" class="text-label-lg">View dependency</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr class="hover:bg-surface-hover transition-colors duration-state-change">
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-design-text-token="body-md" class="block text-body-md text-text-primary">Annual clinic pricing tier (₹2,400/mo)</span>
+                    <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">DEC-03 · Independent</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md font-mono tabular-nums">
+                    <span data-design-text-token="mono-sm" class="text-mono-sm text-text-primary">2/3 PASS · 1 REVIEW</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md">
+                    <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning/20 font-mono">
+                      <i data-lucide="alert-triangle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      <span data-design-text-token="label-sm" class="text-label-sm">NEEDS REVIEW</span>
+                    </span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right font-mono tabular-nums">
+                    <span data-design-text-token="mono-md" class="text-mono-md text-text-primary">₹50,000</span>
+                  </td>
+                  <td class="px-gutter-md py-gutter-md text-right">
+                    <a href="../decision-workspace/DecisionWorkspace.html" class="font-label text-primary-interaction hover:text-primary">
+                      <span data-design-text-token="label-lg" class="text-label-lg">Review evidence</span>
+                    </a>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Bottom 2-Column Split -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-stretch">
+          <div class="lg:col-span-6 bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-text-primary">Recent evidence-change alerts</h2>
+              <a href="../decision-monitor/DecisionMonitor.html" class="font-label text-label-md text-primary-interaction hover:text-primary shrink-0">Open monitor</a>
+            </div>
+            <ul class="divide-y divide-border">
+              <li class="py-gutter-sm first:pt-0 flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-2 h-2 rounded-full bg-critical shrink-0" aria-hidden="true"></span>
+                  <div class="min-w-0">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-text-primary">DentCare Clinic withdrew pilot commitment</p>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Source: Clinic email reply · Affects DEC-01 (AC-04)</p>
+                  </div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary shrink-0 tabular-nums">2h ago</span>
+              </li>
+              <li class="py-gutter-sm last:pb-0 flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+                  <div class="min-w-0">
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-text-primary">SmileCare Dental interview verified</p>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Source: Customer interview #04 · Confirms AC-01, AC-02</p>
+                  </div>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary shrink-0 tabular-nums">1d ago</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="lg:col-span-6 bg-surface border border-border rounded-lg p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-text-primary">Recent agent activity</h2>
+              <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-info shrink-0">
+                <i data-lucide="check-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                Observable log
+              </span>
+            </div>
+            <ul class="divide-y divide-border">
+              <li class="py-gutter-sm first:pt-0 flex items-center justify-between gap-gutter-md">
+                <div class="min-w-0">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-primary">Prepared targeted revalidation experiment EXP-05</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">Waiting for founder approval · 2.1s</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary tabular-nums shrink-0">05:42 IST</span>
+              </li>
+              <li class="py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="min-w-0">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-primary">Re-evaluated acceptance test AC-04 (2/3 → FAIL)</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">Deterministic rule check · 0.4s</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary tabular-nums shrink-0">05:41 IST</span>
+              </li>
+              <li class="py-gutter-sm last:pb-0 flex items-center justify-between gap-gutter-md">
+                <div class="min-w-0">
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-primary">Paused dependent decision DEC-02 pending DEC-01</p>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary">Dependency graph propagation · 0.2s</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-text-secondary tabular-nums shrink-0">05:41 IST</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Integrated New Decision Drawer -->
+  <div id="new-decision-drawer" hidden class="fixed inset-0 z-50 flex justify-end bg-text-primary/30">
+    <div class="w-full max-w-lg bg-surface min-h-screen border-l border-border shadow-xl p-gutter-xl flex flex-col justify-between overflow-y-auto">
+      <div>
+        <div class="flex items-center justify-between pb-gutter-md border-b border-border mb-gutter-lg">
+          <div>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-text-primary">New business commitment</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-text-secondary">Capture the commitment before AI extracts assumptions and criteria.</p>
+          </div>
+          <button type="button" onclick="closeNewDecisionDrawer()" aria-label="Close drawer" class="inline-flex items-center justify-center w-8 h-8 bg-surface hover:bg-surface-secondary text-text-secondary rounded border border-border">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+        <form class="flex flex-col gap-gutter-md" onsubmit="event.preventDefault(); closeNewDecisionDrawer();">
+          <div>
+            <label for="dec-action" class="block font-label text-label-lg text-text-primary mb-gutter-xs">Proposed action</label>
+            <input id="dec-action" type="text" placeholder="e.g., Launch appointment automation SaaS for dental clinics" class="w-full rounded border-border bg-surface text-body-md text-text-primary focus:border-primary-interaction focus:ring-primary-interaction">
+          </div>
+          <div class="grid grid-cols-2 gap-gutter-md">
+            <div>
+              <label for="dec-budget" class="block font-label text-label-lg text-text-primary mb-gutter-xs">Proposed budget</label>
+              <input id="dec-budget" type="text" placeholder="₹2,00,000" class="w-full rounded border-border bg-surface font-mono text-mono-md text-text-primary focus:border-primary-interaction focus:ring-primary-interaction">
+            </div>
+            <div>
+              <label for="dec-timeline" class="block font-label text-label-lg text-text-primary mb-gutter-xs">Timeline</label>
+              <input id="dec-timeline" type="text" placeholder="60 days" class="w-full rounded border-border bg-surface font-mono text-mono-md text-text-primary focus:border-primary-interaction focus:ring-primary-interaction">
+            </div>
+          </div>
+          <div>
+            <label for="dec-outcome" class="block font-label text-label-lg text-text-primary mb-gutter-xs">Expected outcome</label>
+            <textarea id="dec-outcome" rows="3" placeholder="Measurable operational or revenue outcome..." class="w-full rounded border-border bg-surface text-body-md text-text-primary focus:border-primary-interaction focus:ring-primary-interaction"></textarea>
+          </div>
+          <div class="pt-gutter-md border-t border-border flex items-center justify-end gap-gutter-sm">
+            <button type="button" onclick="closeNewDecisionDrawer()" class="px-gutter-md py-gutter-sm bg-surface hover:bg-surface-hover text-text-primary border border-border rounded font-label">Cancel</button>
+            <button type="submit" class="px-gutter-md py-gutter-sm bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded font-label">Extract assumptions</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function tiltCore(e) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const stage = document.getElementById('decision-core-stage');
+      const rect = stage.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width - 0.5) * 14;
+      const y = ((e.clientY - rect.top) / rect.height - 0.5) * -14;
+      document.getElementById('decision-core-sculpture').style.transform = `rotateY(${x}deg) rotateX(${y}deg)`;
+    }
+    function resetCore() {
+      document.getElementById('decision-core-sculpture').style.transform = 'rotateY(0deg) rotateX(0deg)';
+    }
+    function inspectCoreNode(label) {
+      document.getElementById('core-inspector').textContent = label;
+    }
+    function toggleFirstVisit() {
+      const el = document.getElementById('first-visit-panel');
+      el.hidden = !el.hidden;
+    }
+    function toggleProfileMenu() {
+      const el = document.getElementById('profile-popover');
+      el.hidden = !el.hidden;
+    }
+    function openNewDecisionDrawer() {
+      document.getElementById('new-decision-drawer').hidden = false;
+    }
+    function closeNewDecisionDrawer() {
+      document.getElementById('new-decision-drawer').hidden = true;
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,493 @@
+import crypto from 'crypto';
+import { AppDatabase, dbInstance, StoredDecision, StoredInterviewSession } from './persistence.ts';
+import { ClassificationResult, classifyEvidenceText } from './classifier.ts';
+
+export type InterviewSession = StoredInterviewSession;
+
+function isExpired(session: InterviewSession, now = Date.now()): boolean {
+  return now > new Date(session.expiresAt).getTime();
+}
+
+export function isExperimentApprovedForExternalRun(
+  db: AppDatabase,
+  experimentId: string,
+  workspaceId: string
+): { allowed: boolean; reason?: string } {
+  const exp = db.experiments.find((e) => e.id === experimentId && e.workspaceId === workspaceId);
+  if (!exp) {
+    return { allowed: false, reason: 'Linked experiment not found.' };
+  }
+  if (!exp.approvedBy || (exp.status !== 'RUNNING' && exp.status !== 'COMPLETED')) {
+    return {
+      allowed: false,
+      reason: 'Experiment has not been approved and launched by a founder.',
+    };
+  }
+  return { allowed: true };
+}
+
+export function propagateDecisionCascade(db: AppDatabase, rootDecision: StoredDecision): void {
+  const rootValid = rootDecision.status === 'APPROVED' || rootDecision.status === 'OVERRIDDEN';
+  const visited = new Set<string>([rootDecision.id]);
+  const queue: Array<{ parentId: string; parentValid: boolean }> = [
+    { parentId: rootDecision.id, parentValid: rootValid },
+  ];
+
+  while (queue.length > 0) {
+    const { parentId, parentValid } = queue.shift()!;
+    for (const child of db.decisions) {
+      if (child.workspaceId !== rootDecision.workspaceId) continue;
+      if (child.dependentOn !== parentId || visited.has(child.id)) continue;
+      visited.add(child.id);
+
+      const parentGate = child.acceptanceCriteria.find(
+        (c) => c.id === 'AC-05' || c.label.includes(parentId)
+      );
+      if (parentGate) {
+        parentGate.currentCount = parentValid ? parentGate.requiredCount : 0;
+        parentGate.status = parentValid ? 'PASS' : 'FAIL';
+        parentGate.causalSummary = parentValid
+          ? `${parentGate.id} PASSED: Parent decision ${parentId} is valid.`
+          : `${parentGate.id} BLOCKED: Parent decision ${parentId} requires revalidation.`;
+      }
+
+      if (!parentValid) {
+        child.status = 'PAUSED';
+      } else if (child.status === 'PAUSED') {
+        child.status = 'NEEDS REVIEW';
+      }
+
+      const childValid = child.status === 'APPROVED' || child.status === 'OVERRIDDEN';
+      queue.push({ parentId: child.id, parentValid: childValid });
+    }
+  }
+}
+
+export function ensureRevalidationExperimentDraft(
+  db: AppDatabase,
+  decision: StoredDecision,
+  criterionId: string
+): void {
+  const existing = db.experiments.find(
+    (e) =>
+      e.workspaceId === decision.workspaceId &&
+      e.linkedDecisionId === decision.id &&
+      e.linkedCriterionId === criterionId &&
+      (e.status === 'AWAITING APPROVAL' || e.status === 'RUNNING')
+  );
+  if (existing) return;
+
+  const criterion = decision.acceptanceCriteria.find((c) => c.id === criterionId);
+  if (!criterion) return;
+  const gap = Math.max(1, criterion.requiredCount - criterion.currentCount);
+  const newExpId = `EXP-${10 + db.experiments.length}`;
+
+  db.experiments.unshift({
+    id: newExpId,
+    workspaceId: decision.workspaceId,
+    title: `Targeted revalidation for ${decision.id} (${criterionId})`,
+    status: 'AWAITING APPROVAL',
+    subtitle: `Linked: ${decision.id} · ${criterionId}`,
+    linkedDecisionId: decision.id,
+    linkedCriterionId: criterionId,
+    description: `Autonomously generated to close ${gap} missing verified evidence item(s) for ${criterion.label}. Requires founder approval before external launch.`,
+    method: 'AI-guided interview',
+    budgetCap: '₹2,500',
+    duration: '7 days',
+    responsesCurrent: 0,
+    responsesTarget: Math.max(gap, 2),
+    successCriteria: `Passes when ${gap} additional verified customer confirmation(s) satisfy ${criterionId}.`,
+    channels: [
+      { label: 'Public AI-guided web interview', status: 'SUPPORTED' },
+      { label: 'Automated WhatsApp outreach', status: 'NOT CONNECTED' },
+      { label: 'Stripe pilot deposit link', status: 'UNAVAILABLE' },
+    ],
+    shareUrl: '',
+  });
+}
+
+export function createInterviewToken(
+  experimentId: string,
+  workspaceId: string,
+  ttlMs = 7 * 24 * 60 * 60 * 1000
+): string {
+  const token = `token-${crypto.randomBytes(12).toString('hex')}`;
+  const now = Date.now();
+  const session: InterviewSession = {
+    token,
+    experimentId,
+    workspaceId,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + ttlMs).toISOString(),
+    consentGiven: false,
+    status: 'PENDING',
+    participantId: `part-${crypto.randomBytes(6).toString('hex')}`,
+    countedInExperiment: false,
+    countedAsVerifiedEvidence: false,
+    responses: [],
+  };
+
+  dbInstance.commit((db) => {
+    db.interviewSessions[token] = session;
+  });
+  return token;
+}
+
+export function getInterviewSession(token: string): InterviewSession | null {
+  const db = dbInstance.getDb();
+  const session = db.interviewSessions[token];
+  if (!session) return null;
+  if (isExpired(session) && session.status === 'PENDING') {
+    dbInstance.commit((d) => {
+      const target = d.interviewSessions[token];
+      if (target) target.status = 'ABANDONED';
+    });
+    return dbInstance.getDb().interviewSessions[token] || null;
+  }
+  return session;
+}
+
+export function getAuthorizedPublicSession(
+  token: string
+): { ok: true; session: InterviewSession } | { ok: false; statusCode: number; error: string } {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { ok: false, statusCode: 404, error: 'Interview link is invalid, expired, or withdrawn.' };
+  }
+  if (isExpired(session)) {
+    return { ok: false, statusCode: 410, error: 'Interview link has expired.' };
+  }
+  const approvalCheck = isExperimentApprovedForExternalRun(
+    dbInstance.getDb(),
+    session.experimentId,
+    session.workspaceId
+  );
+  if (!approvalCheck.allowed) {
+    return { ok: false, statusCode: 403, error: approvalCheck.reason || 'Experiment is not approved.' };
+  }
+  return { ok: true, session };
+}
+
+export function abandonInterviewSession(token: string): { success: boolean; error?: string } {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { success: false, error: 'Interview token is invalid or expired.' };
+  }
+  if (session.status === 'COMPLETED' || session.status === 'WITHDRAWN') {
+    return { success: false, error: 'Completed or withdrawn interview cannot be abandoned.' };
+  }
+
+  dbInstance.commit((db) => {
+    const target = db.interviewSessions[token];
+    if (target) {
+      target.status = 'ABANDONED';
+    }
+    db.auditEvents.unshift({
+      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      workspaceId: session.workspaceId,
+      action: 'PUBLIC_INTERVIEW_ABANDONED',
+      meta: `Participant exited interview early for ${session.experimentId} (0 pilot commitments counted)`,
+      timestamp: new Date().toISOString(),
+      actor: session.participantId,
+    });
+  });
+  return { success: true };
+}
+
+export function resumeInterviewSession(token: string): { success: boolean; session?: InterviewSession; error?: string } {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { success: false, error: 'Interview token is invalid or expired.' };
+  }
+  if (isExpired(session)) {
+    return { success: false, error: 'Interview token has expired and cannot be resumed.' };
+  }
+  if (session.status === 'COMPLETED' || session.status === 'WITHDRAWN') {
+    return { success: false, error: 'Completed or withdrawn interview cannot be resumed.' };
+  }
+  if (session.status === 'ABANDONED') {
+    dbInstance.commit((db) => {
+      const target = db.interviewSessions[token];
+      if (target) target.status = 'PENDING';
+    });
+  }
+  return { success: true, session: dbInstance.getDb().interviewSessions[token] };
+}
+
+export function recordInterviewResponse(
+  token: string,
+  question: string,
+  answer: string,
+  consentGiven: boolean
+): { success: boolean; session?: InterviewSession; error?: string; statusCode?: number } {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { success: false, statusCode: 404, error: 'Interview token is invalid or expired.' };
+  }
+  if (isExpired(session)) {
+    return { success: false, statusCode: 410, error: 'Interview link has expired.' };
+  }
+  const approvalCheck = isExperimentApprovedForExternalRun(
+    dbInstance.getDb(),
+    session.experimentId,
+    session.workspaceId
+  );
+  if (!approvalCheck.allowed) {
+    return { success: false, statusCode: 403, error: approvalCheck.reason };
+  }
+  if (session.status === 'COMPLETED' || session.status === 'WITHDRAWN') {
+    return { success: false, statusCode: 400, error: 'Interview session is already completed or withdrawn.' };
+  }
+  if (!answer || !answer.trim()) {
+    return { success: false, statusCode: 400, error: 'Response text cannot be empty.' };
+  }
+
+  dbInstance.commit((db) => {
+    const target = db.interviewSessions[token];
+    if (!target) return;
+    if (target.status === 'ABANDONED') {
+      target.status = 'PENDING';
+    }
+    target.consentGiven = consentGiven || target.consentGiven;
+    target.responses.push({
+      question,
+      answer: answer.trim(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  return { success: true, session: dbInstance.getDb().interviewSessions[token] };
+}
+
+export function completeInterviewSession(
+  token: string,
+  participantLabel: string,
+  precomputedClassification?: ClassificationResult
+): {
+  success: boolean;
+  error?: string;
+  evidenceId?: string;
+  classification?: ClassificationResult;
+  statusCode?: number;
+} {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { success: false, statusCode: 404, error: 'Interview token is invalid or expired.' };
+  }
+  if (isExpired(session)) {
+    return { success: false, statusCode: 410, error: 'Interview link has expired.' };
+  }
+  const approvalCheck = isExperimentApprovedForExternalRun(
+    dbInstance.getDb(),
+    session.experimentId,
+    session.workspaceId
+  );
+  if (!approvalCheck.allowed) {
+    return { success: false, statusCode: 403, error: approvalCheck.reason };
+  }
+  if (session.status === 'COMPLETED') {
+    return { success: false, statusCode: 400, error: 'Interview session has already been completed.' };
+  }
+  if (session.status === 'WITHDRAWN') {
+    return { success: false, statusCode: 400, error: 'Withdrawn interview session cannot be completed.' };
+  }
+  if (!session.consentGiven) {
+    return { success: false, statusCode: 400, error: 'Participant consent is mandatory before completion.' };
+  }
+  if (session.responses.length === 0) {
+    return { success: false, statusCode: 400, error: 'At least one recorded response is required before completion.' };
+  }
+
+  const fullAnswerText = session.responses.map((r) => r.answer).join(' ');
+  const classification = precomputedClassification ?? classifyEvidenceText(fullAnswerText);
+
+  if (classification.classification === 'MALICIOUS_INJECTION') {
+    return { success: false, statusCode: 400, error: 'Submission rejected due to prompt injection violation.' };
+  }
+
+  const newEvidenceId = `EV-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  dbInstance.commit((db) => {
+    const targetSession = db.interviewSessions[token];
+    if (!targetSession) return;
+    targetSession.status = 'COMPLETED';
+
+    const exp = db.experiments.find(
+      (e) => e.id === targetSession.experimentId && e.workspaceId === targetSession.workspaceId
+    );
+    if (!exp) return;
+
+    exp.responsesCurrent = Math.min(exp.responsesCurrent + 1, exp.responsesTarget);
+    targetSession.countedInExperiment = true;
+    if (exp.responsesCurrent >= exp.responsesTarget) {
+      exp.status = 'COMPLETED';
+    }
+
+    const dec = db.decisions.find(
+      (d) => d.id === exp.linkedDecisionId && d.workspaceId === targetSession.workspaceId
+    );
+    if (!dec) return;
+
+    const fullTs = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' IST';
+    const isVerified = classification.classification === 'SUPPORTING';
+
+    dec.evidence.unshift({
+      id: newEvidenceId,
+      title: `${participantLabel} (${newEvidenceId})`,
+      status: isVerified ? 'VERIFIED' : 'DISPUTED',
+      timestamp: fullTs,
+      quote: `"${fullAnswerText.substring(0, 160)}${fullAnswerText.length > 160 ? '...' : ''}"`,
+      source: `Public Interview Token ${token.substring(0, 8)} · Confirms ${exp.linkedCriterionId}`,
+      affects: exp.linkedCriterionId,
+      accepted: isVerified,
+      versionHash: crypto.createHash('sha256').update(fullAnswerText).digest('hex'),
+    });
+
+    targetSession.linkedEvidenceId = newEvidenceId;
+    targetSession.countedAsVerifiedEvidence = isVerified;
+
+    const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
+    if (criterion && isVerified) {
+      criterion.currentCount = Math.min(criterion.currentCount + 1, criterion.requiredCount);
+      if (criterion.currentCount >= criterion.requiredCount) {
+        criterion.status = 'PASS';
+        criterion.causalSummary = `${criterion.id} PASSED via verified public interview responses (${criterion.currentCount}/${criterion.requiredCount}).`;
+      }
+    }
+
+    const allPass = dec.acceptanceCriteria.length > 0 && dec.acceptanceCriteria.every((c) => c.status === 'PASS');
+    if (allPass) {
+      dec.status = 'APPROVED';
+      for (const asm of dec.assumptions) {
+        if (asm.status === 'AT RISK' || asm.status === 'OPEN') asm.status = 'VALID';
+      }
+      propagateDecisionCascade(db, dec);
+    }
+
+    const wsDecisions = db.decisions.filter((d) => d.workspaceId === dec.workspaceId);
+    const snapHash = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify(
+          wsDecisions.map((d) => `${d.id}:${d.status}:${d.acceptanceCriteria.map((c) => `${c.id}=${c.currentCount}/${c.requiredCount}`).join(',')}`)
+        )
+      )
+      .digest('hex');
+
+    db.graphSnapshots.unshift({
+      id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      workspaceId: dec.workspaceId,
+      version: `rev-${db.graphSnapshots.length + 1}`,
+      timestamp: new Date().toISOString(),
+      description: `Public interview completed by ${participantLabel} on ${dec.id} (${dec.status})`,
+      hash: snapHash,
+      affectedDecisions: [dec.id],
+      unaffectedDecisions: wsDecisions.filter((d) => d.id !== dec.id).map((d) => d.id),
+    });
+
+    db.auditEvents.unshift({
+      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      workspaceId: dec.workspaceId,
+      action: 'PUBLIC_INTERVIEW_COMPLETED',
+      meta: `Participant completed interview for ${exp.id} (${participantLabel}) [${classification.classification}]`,
+      timestamp: new Date().toISOString(),
+      actor: participantLabel,
+    });
+  });
+
+  return { success: true, evidenceId: newEvidenceId, classification };
+}
+
+export function withdrawParticipantSession(token: string): { success: boolean; error?: string } {
+  const session = getInterviewSession(token);
+  if (!session) {
+    return { success: false, error: 'Interview session is invalid or expired.' };
+  }
+  if (session.status === 'WITHDRAWN') {
+    return { success: false, error: 'Interview session has already been withdrawn.' };
+  }
+
+  dbInstance.commit((db) => {
+    const targetSession = db.interviewSessions[token];
+    if (!targetSession) return;
+    const wasCountedInExp = targetSession.countedInExperiment;
+    const wasCountedAsVerified = targetSession.countedAsVerifiedEvidence;
+    const linkedEvidenceId = targetSession.linkedEvidenceId;
+
+    targetSession.status = 'WITHDRAWN';
+    targetSession.countedInExperiment = false;
+    targetSession.countedAsVerifiedEvidence = false;
+
+    const exp = db.experiments.find(
+      (e) => e.id === targetSession.experimentId && e.workspaceId === targetSession.workspaceId
+    );
+    if (!exp) return;
+
+    const dec = db.decisions.find(
+      (d) => d.id === exp.linkedDecisionId && d.workspaceId === targetSession.workspaceId
+    );
+    if (!dec) return;
+
+    if (wasCountedInExp) {
+      exp.responsesCurrent = Math.max(0, exp.responsesCurrent - 1);
+      if (exp.status === 'COMPLETED' && exp.responsesCurrent < exp.responsesTarget) {
+        exp.status = 'RUNNING';
+      }
+    }
+
+    if (linkedEvidenceId) {
+      const ev = dec.evidence.find((e) => e.id === linkedEvidenceId);
+      if (ev) {
+        ev.status = 'WITHDRAWN';
+        ev.accepted = false;
+      }
+    }
+
+    const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
+    if (criterion && wasCountedAsVerified) {
+      criterion.currentCount = Math.max(0, criterion.currentCount - 1);
+      if (criterion.currentCount < criterion.requiredCount) {
+        criterion.status = 'FAIL';
+        dec.status = 'REVALIDATION';
+        criterion.causalSummary = `${criterion.id} REOPENED: Participant withdrew interview session.`;
+        for (const asm of dec.assumptions) {
+          if (asm.detail.includes(criterion.id)) asm.status = 'AT RISK';
+        }
+        propagateDecisionCascade(db, dec);
+        ensureRevalidationExperimentDraft(db, dec, criterion.id);
+      }
+    }
+
+    const wsDecisions = db.decisions.filter((d) => d.workspaceId === dec.workspaceId);
+    const snapHash = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify(
+          wsDecisions.map((d) => `${d.id}:${d.status}:${d.acceptanceCriteria.map((c) => `${c.id}=${c.currentCount}/${c.requiredCount}`).join(',')}`)
+        )
+      )
+      .digest('hex');
+
+    db.graphSnapshots.unshift({
+      id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      workspaceId: dec.workspaceId,
+      version: `rev-${db.graphSnapshots.length + 1}`,
+      timestamp: new Date().toISOString(),
+      description: `Participant withdrew interview session for ${exp.id}; ${dec.id} status=${dec.status}`,
+      hash: snapHash,
+      affectedDecisions: wsDecisions.filter((d) => d.status === 'REVALIDATION' || d.status === 'PAUSED').map((d) => d.id),
+      unaffectedDecisions: wsDecisions.filter((d) => d.status !== 'REVALIDATION' && d.status !== 'PAUSED').map((d) => d.id),
+    });
+
+    db.auditEvents.unshift({
+      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      workspaceId: dec.workspaceId,
+      action: 'PARTICIPANT_WITHDRAWN',
+      meta: `Participant withdrew session for ${exp.id}`,
+      timestamp: new Date().toISOString(),
+      actor: targetSession.participantId,
+    });
+  });
+
+  return { success: true };
+}
