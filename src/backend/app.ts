@@ -20,13 +20,13 @@ import {
   VerifyEvidenceSchema,
 } from './schemas.ts';
 import {
-  AppDatabase,
+  type AppDatabase,
   computeDecisionVersionHash,
   dbInstance,
-  StoredDecision,
+  type StoredDecision,
 } from './persistence.ts';
 import {
-  AuthPrincipal,
+  type AuthPrincipal,
   extractBearerFromRequest,
   isProductionPasscodeConfigured,
   issueSessionToken,
@@ -117,7 +117,7 @@ function applyEvidenceDeltaAndCascade(
   if (delta !== 0) {
     for (const ac of dec.acceptanceCriteria) {
       if (!matchesCriterionToken(affectedCriteriaStr, ac.id)) continue;
-      ac.currentCount = Math.max(0, Math.min(ac.requiredCount, ac.currentCount + delta));
+      ac.currentCount = Math.max(0, ac.currentCount + delta);
       ac.status = ac.currentCount >= ac.requiredCount ? 'PASS' : 'FAIL';
       ac.causalSummary =
         ac.status === 'PASS'
@@ -430,6 +430,12 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
     const nowTs = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
     const input = parsed.data;
+    if (input.status !== 'NEEDS REVIEW' || input.evidence.length ||
+        input.acceptanceCriteria.some(c => c.currentCount !== 0 || c.status === 'PASS') ||
+        input.assumptions.some(a => a.status === 'VALID')) {
+      res.status(400).json({ error: 'New decisions must start unverified. Submit evidence separately.' });
+      return;
+    }
     const wsDecisions = dbInstance.getDb().decisions.filter((d) => d.workspaceId === workspaceId);
     if (wsDecisions.some((d) => d.id === input.id)) {
       res.status(409).json({ error: `Decision ${input.id} already exists in this workspace.` });
@@ -547,6 +553,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
 
     const evidenceId = id || `EV-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    // Check after asynchronous verification so concurrent submissions cannot reuse an ID.
+    if (currentDecision.evidence.some(ev => ev.id === evidenceId)) {
+      res.status(409).json({ error: 'Evidence ID already exists on this decision.' });
+      return;
+    }
     const isSupporting = classification.classification === 'SUPPORTING';
     const storedStatus: 'VERIFIED' | 'DISPUTED' = isSupporting ? 'VERIFIED' : 'DISPUTED';
     const fullTs = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' IST';
@@ -914,7 +925,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    if (expectedVersionHash) {
+    if (!expectedVersionHash) {
+      res.status(400).json({ error: 'Current decision version required for judgment.' });
+      return;
+    }
+    {
       const actualHash = computeDecisionVersionHash(currentDecision);
       if (actualHash !== expectedVersionHash) {
         res.status(409).json({
@@ -1439,20 +1454,20 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    if (expectedDecisionVersionHash) {
-      const linkedDec = currentDb.decisions.find(
-        (d) => d.id === exp.linkedDecisionId && d.workspaceId === workspaceId
-      );
-      if (linkedDec) {
-        const actualHash = computeDecisionVersionHash(linkedDec);
-        if (actualHash !== expectedDecisionVersionHash) {
-          res.status(409).json({
-            error: 'STALE_VERSION_PRECONDITION: Linked decision changed before experiment launch.',
-            currentVersionHash: actualHash,
-          });
-          return;
-        }
-      }
+    const linkedDec = currentDb.decisions.find(
+      (d) => d.id === exp.linkedDecisionId && d.workspaceId === workspaceId
+    );
+    if (!linkedDec) {
+      res.status(404).json({ error: 'Linked decision not found.' });
+      return;
+    }
+    const actualHash = computeDecisionVersionHash(linkedDec);
+    if (snapshotVersion !== actualHash || (expectedDecisionVersionHash && expectedDecisionVersionHash !== actualHash)) {
+      res.status(409).json({
+        error: 'STALE_VERSION_PRECONDITION: Linked decision changed before experiment launch.',
+        currentVersionHash: actualHash,
+      });
+      return;
     }
 
     const token = createInterviewToken(expId, workspaceId);

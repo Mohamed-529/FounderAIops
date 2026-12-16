@@ -138,9 +138,11 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
 
     test.skip(!token, 'Requires valid FOUNDEROPS_ADMIN_PASSCODE or demo session to issue live interview token');
 
+    const decisions = await request.get('/api/v1/decisions', { headers: { Authorization: 'Bearer ' + token } });
+    const snapshotVersion = (await decisions.json()).find((d: { id: string }) => d.id === 'DEC-01').versionHash;
     const launchRes = await request.post('/api/v1/experiments/EXP-05/launch', {
       headers: { Authorization: `Bearer ${token}` },
-      data: { founderSignature: 'Aarav Mehta', snapshotVersion: 'v1.3' },
+      data: { founderSignature: 'Aarav Mehta', snapshotVersion },
     });
     expect(launchRes.ok()).toBeTruthy();
     const { interviewToken } = await launchRes.json();

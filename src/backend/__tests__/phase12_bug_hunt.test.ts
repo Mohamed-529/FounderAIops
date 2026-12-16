@@ -42,6 +42,26 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
   dbInstance.reset();
 
   const { server, baseUrl } = await startTestServer(250);
+  const currentHash = () => computeDecisionVersionHash(dbInstance.getDb().decisions.find(d => d.id === 'DEC-01')!);
+
+  await t.test('Reject unearned approval, unsigned judgment and stale launch snapshots', async () => {
+    const { token } = await loginAs(baseUrl, 'aarav@dentalops.in');
+    const post = (route: string, body: object) => fetch(baseUrl + '/api/v1/' + route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    });
+    const decision = { id: 'DEC-AUDIT', shortTitle: 'Warehouse delivery pilot' };
+    assert.equal((await post('decisions', { ...decision, status: 'APPROVED' })).status, 400);
+    const judgment = 'decisions/DEC-01/judgment';
+    const oldHash = currentHash();
+    assert.equal((await post(judgment, { actionType: 'defer' })).status, 400);
+    assert.equal((await post(judgment, { actionType: 'defer', expectedVersionHash: oldHash })).status, 200);
+    const launch = { founderSignature: 'Aarav Mehta', snapshotVersion: oldHash };
+    assert.equal((await post('experiments/EXP-05/launch', launch)).status, 409);
+    assert.equal((await post('experiments/EXP-05/launch', { ...launch, expectedDecisionVersionHash: currentHash() })).status, 409);
+    assert.equal(dbInstance.getDb().experiments.find(e => e.id === 'EXP-05')?.status, 'AWAITING APPROVAL');
+    dbInstance.reset();
+  });
   t.after(() => {
     server.close();
     try {
@@ -115,7 +135,7 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
     await fetch(`${baseUrl}/api/v1/decisions/DEC-01/judgment`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ actionType: 'defer', reason: 'Hold before reset check' }),
+      body: JSON.stringify({ actionType: 'defer', reason: 'Hold before reset check', expectedVersionHash: currentHash() }),
     });
     await fetch(`${baseUrl}/api/v1/workspace/reset`, { method: 'POST', headers });
 
@@ -170,7 +190,7 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
     const launchRes = await fetch(`${baseUrl}/api/v1/experiments/EXP-05/launch`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ founderSignature: 'Aarav Mehta', snapshotVersion: 'v1.3' }),
+      body: JSON.stringify({ founderSignature: 'Aarav Mehta', snapshotVersion: currentHash() }),
     }).then((r) => r.json());
 
     await fetch(`${baseUrl}/api/v1/public/interviews/${launchRes.interviewToken}/response`, {
@@ -362,7 +382,7 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
     const launchRes = await fetch(`${baseUrl}/api/v1/experiments/EXP-05/launch`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ founderSignature: 'Aarav Mehta', snapshotVersion: 'v1.3' }),
+      body: JSON.stringify({ founderSignature: 'Aarav Mehta', snapshotVersion: currentHash() }),
     }).then((r) => r.json());
 
     for (let i = 1; i <= 10; i++) {

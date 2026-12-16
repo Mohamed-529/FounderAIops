@@ -6,7 +6,7 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import { GoogleGenAI } from '@google/genai';
 import { createApiApp } from './app';
-import { dbInstance } from './persistence';
+import { dbInstance, computeDecisionVersionHash } from './persistence';
 import { classifyEvidenceHybrid, EvidenceClass } from './classifier';
 
 const GEMINI_FREE_TIER_MODEL = 'gemini-3.5-flash-lite';
@@ -681,7 +681,7 @@ async function runCrossIndustryScenarios() {
       baseUrl,
       'POST',
       `/api/v1/experiments/${exp1Id}/launch`,
-      { founderSignature: 'Aarav Mehta', snapshotVersion: 'v1.0-log' },
+      { founderSignature: 'Aarav Mehta', snapshotVersion: computeDecisionVersionHash(dbInstance.getDb().decisions.find(d => d.id === log01Id)!) },
       auth
     );
     const exp1Token = exp1Launch.body.interviewToken;

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -158,4 +159,17 @@ test('Phase 10 — Hybrid classifier preserves deterministic fail-closed guards 
   assert.equal(explicitHedge.classification, 'AMBIGUOUS');
   assert.equal(explicitHedge.source, 'deterministic');
   assert.equal(explicitHedge.aiCalls, 0);
+});
+
+test('Native production entry point reaches readiness checks without a TS loader', {
+  skip: !process.features.typescript,
+}, () => {
+  const result = spawnSync(process.execPath, ['server.ts'], {
+    env: { NODE_ENV: 'production', MONGODB_URI: '', GEMINI_API_KEY: '', SESSION_SECRET: '',
+      FOUNDEROPS_ADMIN_PASSCODE: '', DOTENV_CONFIG_PATH: '/dev/null' },
+    timeout: 10000,
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /PRODUCTION_FAIL_CLOSED/);
 });

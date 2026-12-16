@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { classifyEvidenceText, ClassificationResult } from './classifier.ts';
+import { classifyEvidenceText, type ClassificationResult } from './classifier.ts';
 import { isSafeUrl, safeFetchText } from './ssrf.ts';
 
 export interface ProvenanceVerificationInput {

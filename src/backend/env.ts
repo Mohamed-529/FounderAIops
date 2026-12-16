@@ -1,4 +1,4 @@
-import { StorageStatus } from './persistence.ts';
+import { type StorageStatus } from './persistence.ts';
 
 export interface ProductionReadinessReport {
   nodeEnv: string;

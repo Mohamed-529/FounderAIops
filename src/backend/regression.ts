@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { AppDatabase, computeDecisionVersionHash, dbInstance, StoredDecision } from './persistence.ts';
+import { type AppDatabase, computeDecisionVersionHash, dbInstance, type StoredDecision } from './persistence.ts';
 import {
   ensureRevalidationExperimentDraft,
   matchesCriterionToken,
@@ -749,7 +749,7 @@ export function simulatePreCommitmentRegression(
 
       for (const ac of targetDec.acceptanceCriteria) {
         if (!matchesCriterionToken(ev.affects, ac.id)) continue;
-        ac.currentCount = Math.max(0, Math.min(ac.requiredCount, ac.currentCount + delta));
+        ac.currentCount = Math.max(0, ac.currentCount + delta);
         ac.status = ac.currentCount >= ac.requiredCount ? 'PASS' : 'FAIL';
       }
       const anyFail = targetDec.acceptanceCriteria.some((c) => c.status === 'FAIL');

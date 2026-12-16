@@ -1,6 +1,6 @@
 import crypto from 'crypto';
-import { AppDatabase, dbInstance, StoredDecision, StoredInterviewSession } from './persistence.ts';
-import { ClassificationResult, classifyEvidenceText } from './classifier.ts';
+import { type AppDatabase, dbInstance, type StoredDecision, type StoredInterviewSession } from './persistence.ts';
+import { type ClassificationResult, classifyEvidenceText } from './classifier.ts';
 
 export type InterviewSession = StoredInterviewSession;
 
@@ -384,7 +384,7 @@ export function completeInterviewSession(
 
     const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
     if (criterion && isVerified) {
-      criterion.currentCount = Math.min(criterion.currentCount + 1, criterion.requiredCount);
+      criterion.currentCount = criterion.currentCount + 1;
       if (criterion.currentCount >= criterion.requiredCount) {
         criterion.status = 'PASS';
         criterion.causalSummary = `${criterion.id} PASSED via verified public interview responses (${criterion.currentCount}/${criterion.requiredCount}).`;

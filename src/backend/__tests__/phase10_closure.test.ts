@@ -181,6 +181,24 @@ test('Phase 10.1 Mechanism 3 & 10: Generic evidence ingestion verifies exact pro
     assert.equal(valid.body.provenance.verified, true);
     assert.equal(valid.body.provenance.startOffset, 7);
     assert.equal(valid.body.storedStatus, 'VERIFIED');
+
+    // The third independent confirmation must survive removal of the first.
+    const submit = (id: string, plant: string) => {
+      const excerpt = plant + ' confirmed manual downtime pain and is willing to pay for a paid pilot.';
+      return httpJson(baseUrl, 'POST', '/api/v1/decisions/MFG-01/evidence', {
+        id, title: plant, sourceContent: excerpt, excerpt, affects: 'AC-MFG-01', useLiveAi: false,
+      }, auth);
+    };
+    assert.equal((await submit('EV-B', 'Berlin plant')).status, 201);
+    assert.equal((await submit('EV-B', 'Berlin plant')).status, 409);
+    assert.equal((await submit('EV-C', 'Cairo plant')).status, 201);
+    const withdrawal = await httpJson(baseUrl, 'POST',
+      '/api/v1/decisions/MFG-01/evidence/' + valid.body.evidenceId + '/reclassify',
+      { status: 'WITHDRAWN' }, auth);
+    assert.equal(withdrawal.status, 200);
+    const criterion = dbInstance.getDb().decisions.find(d => d.id === 'MFG-01')!.acceptanceCriteria[0];
+    assert.equal(criterion.currentCount, 2);
+    assert.equal(criterion.status, 'PASS');
   });
 });
 

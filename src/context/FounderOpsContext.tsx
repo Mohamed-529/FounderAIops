@@ -529,7 +529,8 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       try {
         const exp = experiments.find((e) => e.id === experimentId);
         const linkedDec = exp ? decisions.find((d) => d.id === exp.linkedDecisionId) : undefined;
-        const snapshotVersion = linkedDec?.versionHash || 'v1.3-hash-approved';
+        const snapshotVersion = linkedDec?.versionHash;
+        if (!snapshotVersion) return { ok: false, error: 'Refresh the linked decision before launch.' };
 
         const res = await fetch(`/api/v1/experiments/${experimentId}/launch`, {
           method: 'POST',
