@@ -460,7 +460,7 @@ export const DecisionMonitorView: React.FC = () => {
     refreshFromBackend,
   } = useFounderOps();
 
-  const [versionSnapshot, setVersionSnapshot] = useState<'v1.2' | 'v1.3'>('v1.3');
+  const [versionSnapshot, setVersionSnapshot] = useState<string>('v1.3');
   const [isSpatial, setIsSpatial] = useState(false);
   const [monitorView, setMonitorView] = useState<'graph' | 'list'>('graph');
   const [selectedNodeId, setSelectedNodeId] = useState<string>('');
@@ -481,20 +481,24 @@ export const DecisionMonitorView: React.FC = () => {
     cascadeTimersRef.current = [];
   }, []);
 
+  const graphRequest = useRef(0);
   const fetchGraph = useCallback(
-    async (version: 'v1.2' | 'v1.3') => {
+    async (version: string) => {
       if (!authToken) return;
+      const request = ++graphRequest.current;
       try {
         const res = await fetch(`/api/v1/monitor/graph?version=${version}`, {
           headers: getAuthHeaders(),
         });
         if (!res.ok) throw new Error('Failed to load dependency graph.');
         const data = await res.json();
-        if (data && Array.isArray(data.nodes)) {
+        if (request === graphRequest.current && data && Array.isArray(data.nodes)) {
           setGraphData(data);
           setGraphError(null);
         }
       } catch (err: unknown) {
+        if (request !== graphRequest.current) return;
+        setGraphData(null);
         setGraphError(err instanceof Error ? err.message : 'Unable to reach monitor API.');
       }
     },
@@ -543,10 +547,7 @@ export const DecisionMonitorView: React.FC = () => {
     const affectedNodes = graphData.nodes
       .filter((n) => affectedNodeSet.has(n.id))
       .sort((a, b) => layerRank[a.type] - layerRank[b.type]);
-    const orderedIds =
-      affectedNodes.length > 0
-        ? affectedNodes.map((n) => n.id)
-        : graphData.nodes.slice(0, 4).map((n) => n.id);
+    const orderedIds = affectedNodes.map(n => n.id);
 
     const brokenEdgeKeys = graphData.edges
       .filter((e) => e.status === 'BROKEN')
@@ -730,9 +731,7 @@ export const DecisionMonitorView: React.FC = () => {
   const handleReplayCascade = useCallback(() => {
     clearCascadeTimers();
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (versionSnapshot !== 'v1.3') {
-      setVersionSnapshot('v1.3');
-    }
+
     if (cascadeNodes.length === 0) return;
 
     if (reducedMotion) {
@@ -773,8 +772,8 @@ export const DecisionMonitorView: React.FC = () => {
     graphData?.nodes.find((n) => n.type === 'CRITERION' && affectedNodeSet.has(n.id)) ??
     graphData?.nodes.find((n) => n.type === 'CRITERION');
 
-  const primaryActionDecisionId = affectedDecisionIds[0] ?? decisions[0]?.id ?? 'DEC-01';
-  const primaryActionDecision = decisions.find((d) => d.id === primaryActionDecisionId);
+  const primaryActionDecisionId = affectedDecisionIds[0] ?? graphData?.nodes.find(n => n.type === 'DECISION')?.id;
+  const primaryActionDecision = graphData?.nodes.find(n => n.id === primaryActionDecisionId);
   const primaryExperiment =
     experiments.find((e) => e.linkedDecisionId === primaryActionDecisionId) ??
     experiments.find((e) => e.status === 'AWAITING APPROVAL') ??
@@ -806,14 +805,15 @@ export const DecisionMonitorView: React.FC = () => {
             <div className="inline-flex items-center p-1 bg-surface-secondary rounded-lg border border-border">
               <button
                 type="button"
-                onClick={() => setVersionSnapshot('v1.2')}
+                disabled={!graphData?.snapshots[1]}
+                onClick={() => setVersionSnapshot(graphData!.snapshots[1].version)}
                 className={`px-2.5 py-1 rounded font-mono text-[12px] font-medium shrink-0 transition-colors ${
-                  versionSnapshot === 'v1.2'
+                  versionSnapshot === graphData?.snapshots[1]?.version
                     ? 'bg-success-container text-on-success-container shadow-xs'
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                v1.2 (Before)
+                {graphData?.snapshots[1] ? 'Previous' : 'No earlier state'}
               </button>
               <button
                 type="button"
@@ -824,7 +824,7 @@ export const DecisionMonitorView: React.FC = () => {
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                v1.3 (Current)
+                Current
               </button>
             </div>
 
@@ -1127,7 +1127,7 @@ export const DecisionMonitorView: React.FC = () => {
           <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-headline text-[14.5px] font-semibold text-text-primary">
-                Immutable snapshot comparison &amp; SHA hashes
+                Recorded snapshot comparison &amp; SHA hashes
               </h2>
               <span className="font-mono text-[11px] text-text-muted tabular-nums">
                 {persistedSnapshotCount} persisted revisions
@@ -1141,7 +1141,7 @@ export const DecisionMonitorView: React.FC = () => {
                   onClick={() => setVersionSnapshot(snap.version)}
                   className={`text-left p-3.5 rounded-lg border transition-colors ${
                     versionSnapshot === snap.version
-                      ? snap.version === 'v1.3' && hasActiveRegression
+                      ? hasActiveRegression
                         ? 'bg-critical-container/60 border-critical/35'
                         : 'bg-success-container/60 border-success/35'
                       : 'bg-surface-secondary/40 border-border hover:border-border-strong'
@@ -1208,10 +1208,10 @@ export const DecisionMonitorView: React.FC = () => {
           <div className="grid grid-cols-2 gap-3 p-3 bg-surface-secondary/50 rounded-lg border border-border">
             <div>
               <span className="block font-label text-[11px] font-medium text-text-secondary">
-                Baseline v1.2
+                Selected version
               </span>
               <span className="font-mono text-[11.5px] font-semibold text-success">
-                {graphData?.snapshots.find((s) => s.version === 'v1.2') ? 'Valid snapshot' : 'Baseline'}
+                {versionSnapshot === 'v1.3' ? 'Current' : versionSnapshot}
               </span>
             </div>
             <div>
@@ -1240,7 +1240,6 @@ export const DecisionMonitorView: React.FC = () => {
                 <li className="text-[12px] text-text-secondary">No affected decisions in this snapshot.</li>
               ) : (
                 affectedDecisionIds.map((decId) => {
-                  const decObj = decisions.find((d) => d.id === decId);
                   const nodeObj = graphData?.nodes.find((n) => n.id === decId);
                   return (
                     <li key={decId} className="flex items-center justify-between text-[12.5px] gap-2">
@@ -1249,10 +1248,10 @@ export const DecisionMonitorView: React.FC = () => {
                         onClick={() => navigateToDecision(decId)}
                         className="text-left text-text-primary hover:text-primary-interaction font-medium truncate"
                       >
-                        {decId} · {decObj?.shortTitle ?? nodeObj?.label ?? decId}
+                        {decId} · {nodeObj?.label ?? decId}
                       </button>
                       <span className="font-mono text-[12px] text-text-primary tabular-nums shrink-0">
-                        {formatINR(decObj?.budget ?? nodeObj?.budget ?? 0)}
+                        {formatINR(nodeObj?.budget ?? 0)}
                       </span>
                     </li>
                   );
@@ -1270,7 +1269,6 @@ export const DecisionMonitorView: React.FC = () => {
                 <li className="text-[12px] text-text-secondary">None in this snapshot.</li>
               ) : (
                 unaffectedDecisionIds.map((decId) => {
-                  const decObj = decisions.find((d) => d.id === decId);
                   const nodeObj = graphData?.nodes.find((n) => n.id === decId);
                   return (
                     <li key={decId} className="flex items-center justify-between text-[12.5px] gap-2">
@@ -1281,11 +1279,11 @@ export const DecisionMonitorView: React.FC = () => {
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span className="truncate">
-                          {decId} · {decObj?.shortTitle ?? nodeObj?.label ?? decId}
+                          {decId} · {nodeObj?.label ?? decId}
                         </span>
                       </button>
                       <span className="font-mono text-[12px] text-success tabular-nums shrink-0">
-                        {formatINR(decObj?.budget ?? nodeObj?.budget ?? 0)}
+                        {formatINR(nodeObj?.budget ?? 0)}
                       </span>
                     </li>
                   );
@@ -1323,7 +1321,7 @@ export const DecisionMonitorView: React.FC = () => {
             <button
               type="button"
               onClick={handleRunWhatIfSimulation}
-              disabled={monitorActionBusy}
+              disabled={monitorActionBusy || versionSnapshot !== 'v1.3'}
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium text-center transition-colors disabled:opacity-50"
             >
               <span>Simulate what-if withdrawal</span>
@@ -1331,7 +1329,7 @@ export const DecisionMonitorView: React.FC = () => {
             <button
               type="button"
               onClick={handleRunExpirySweep}
-              disabled={monitorActionBusy}
+              disabled={monitorActionBusy || versionSnapshot !== 'v1.3'}
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-text-secondary border border-border rounded-lg font-label text-[12px] font-medium text-center transition-colors disabled:opacity-50"
             >
               <span>Run autonomous expiry sweep</span>

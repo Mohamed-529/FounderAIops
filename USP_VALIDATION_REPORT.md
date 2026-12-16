@@ -1,3 +1,5 @@
+> Historical report. [Phase 12.1](PHASE_12_1_RECOVERY.md) supersedes release, automatic approval, replay, time and live-service claims below.
+
 # FounderOps — Market Pain & USP Validation Report (Phase 10.2)
 
 **Validation Date:** 2026-12-16  

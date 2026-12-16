@@ -55,6 +55,18 @@ export function isExperimentApprovedForExternalRun(
   return { allowed: true };
 }
 
+export function escalateContradiction(db: AppDatabase, dec: StoredDecision, affects: string) {
+  for (const ac of dec.acceptanceCriteria) {
+    if (!matchesCriterionToken(affects, ac.id)) continue;
+    ac.status = 'REVIEW';
+    ac.causalSummary = 'Contradictory evidence requires founder review.';
+    for (const asm of dec.assumptions) if (textReferencesId(asm.detail, ac.id)) asm.status = 'AT RISK';
+    ensureRevalidationExperimentDraft(db, dec, ac.id);
+  }
+  dec.status = 'REVALIDATION';
+  propagateDecisionCascade(db, dec);
+}
+
 export function propagateDecisionCascade(db: AppDatabase, rootDecision: StoredDecision): void {
   const rootValid = rootDecision.status === 'APPROVED' || rootDecision.status === 'OVERRIDDEN';
   const visited = new Set<string>([rootDecision.id]);
@@ -392,34 +404,15 @@ export function completeInterviewSession(
     }
 
     const allPass = dec.acceptanceCriteria.length > 0 && dec.acceptanceCriteria.every((c) => c.status === 'PASS');
-    if (allPass) {
-      dec.status = 'APPROVED';
+    if (classification.classification === 'CONTRADICTORY') {
+      escalateContradiction(db, dec, exp.linkedCriterionId);
+    } else if (allPass) {
+      dec.status = 'NEEDS REVIEW';
       for (const asm of dec.assumptions) {
         if (asm.status === 'AT RISK' || asm.status === 'OPEN') asm.status = 'VALID';
       }
       propagateDecisionCascade(db, dec);
     }
-
-    const wsDecisions = db.decisions.filter((d) => d.workspaceId === dec.workspaceId);
-    const snapHash = crypto
-      .createHash('sha256')
-      .update(
-        JSON.stringify(
-          wsDecisions.map((d) => `${d.id}:${d.status}:${d.acceptanceCriteria.map((c) => `${c.id}=${c.currentCount}/${c.requiredCount}`).join(',')}`)
-        )
-      )
-      .digest('hex');
-
-    db.graphSnapshots.unshift({
-      id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      workspaceId: dec.workspaceId,
-      version: `rev-${db.graphSnapshots.length + 1}`,
-      timestamp: new Date().toISOString(),
-      description: `Public interview completed by ${participantLabel} on ${dec.id} (${dec.status})`,
-      hash: snapHash,
-      affectedDecisions: [dec.id],
-      unaffectedDecisions: wsDecisions.filter((d) => d.id !== dec.id).map((d) => d.id),
-    });
 
     db.auditEvents.unshift({
       id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -493,29 +486,11 @@ export function withdrawParticipantSession(token: string): { success: boolean; e
         }
         propagateDecisionCascade(db, dec);
         ensureRevalidationExperimentDraft(db, dec, criterion.id);
+      } else if (dec.status === 'APPROVED') {
+        dec.status = 'NEEDS REVIEW';
+        propagateDecisionCascade(db, dec);
       }
     }
-
-    const wsDecisions = db.decisions.filter((d) => d.workspaceId === dec.workspaceId);
-    const snapHash = crypto
-      .createHash('sha256')
-      .update(
-        JSON.stringify(
-          wsDecisions.map((d) => `${d.id}:${d.status}:${d.acceptanceCriteria.map((c) => `${c.id}=${c.currentCount}/${c.requiredCount}`).join(',')}`)
-        )
-      )
-      .digest('hex');
-
-    db.graphSnapshots.unshift({
-      id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      workspaceId: dec.workspaceId,
-      version: `rev-${db.graphSnapshots.length + 1}`,
-      timestamp: new Date().toISOString(),
-      description: `Participant withdrew interview session for ${exp.id}; ${dec.id} status=${dec.status}`,
-      hash: snapHash,
-      affectedDecisions: wsDecisions.filter((d) => d.status === 'REVALIDATION' || d.status === 'PAUSED').map((d) => d.id),
-      unaffectedDecisions: wsDecisions.filter((d) => d.status !== 'REVALIDATION' && d.status !== 'PAUSED').map((d) => d.id),
-    });
 
     db.auditEvents.unshift({
       id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,

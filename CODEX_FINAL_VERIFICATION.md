@@ -1,5 +1,15 @@
 # FounderOps independent verification
 
+## Phase 12.1 update
+
+**NO-GO for live release. GO for an isolated local demonstration.** [Recovery results](PHASE_12_1_RECOVERY.md) supersede the original audit below. The founder gate now requires an authenticated approval of the current version. A browser check observed 4/4 PASS with NEEDS REVIEW followed by APPROVED only after the founder clicked. Recorded revisions replay after restart. Legacy summaries cannot be reconstructed. A bounded queue consumer handles expiry. Contradictions reopen affected decisions. The public interview landmark check passed.
+
+TypeScript and production build passed. Automated results were 58/58 and Chromium 15/15. Live Gemini and Atlas remain BLOCKED without credentials. The original audit scores were not recalculated.
+
+## Archived audit at 0f2c9c0
+
+The following findings and counts describe the pre-recovery repository only.
+
 **NO-GO for an unqualified live submission.** Local workflow automation works. Live Gemini, Atlas durability and free judge access remain unverified. A passing threshold can still mark a commitment APPROVED without a founder decision. Historical graph views cannot reconstruct arbitrary past states.
 
 Audited main `1fd48cee113f271f33819912c9e40b9d5523bf05` and retested the changes in this commit. Node 24.22.3, npm 11.19.1, isolated files, synthetic logistics data and local Chromium only. No customer data or paid calls. Scores count full passes only.

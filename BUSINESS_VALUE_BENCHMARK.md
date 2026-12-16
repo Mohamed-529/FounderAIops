@@ -1,3 +1,5 @@
+> Historical report. [Phase 12.1](PHASE_12_1_RECOVERY.md) supersedes release, automatic approval, replay, time and live-service claims below.
+
 # FounderOps — Business Value Benchmark (Phase 10.3C)
 
 **Benchmark Date:** 2026-12-16  

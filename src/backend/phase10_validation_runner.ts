@@ -456,6 +456,14 @@ async function runCrossIndustryScenarios() {
   });
   const auth = { Authorization: `Bearer ${token}` };
 
+  // Exercise the signed judgment endpoint with the isolated test founder.
+  async function judge(id: string) {
+    const decision = dbInstance.getDb().decisions.find(d => d.id === id)!;
+    return req(baseUrl, 'POST', `/api/v1/decisions/${id}/judgment`, {
+      actionType: 'approve', expectedVersionHash: computeDecisionVersionHash(decision),
+    }, auth);
+  }
+
   const results: Record<string, any> = {};
   let totalFounderOpsMs = 0;
 
@@ -698,14 +706,10 @@ async function runCrossIndustryScenarios() {
       organizationName: 'PolarExpress Cold Chain',
     });
 
+    await judge(log01Id);
+    await judge(log03Id);
     const decsBeforeSim = (await req(baseUrl, 'GET', '/api/v1/decisions', undefined, auth)).body;
     const log01BeforeWithdraw = (Array.isArray(decsBeforeSim) ? decsBeforeSim : []).find((d: any) => d.id === log01Id)?.status;
-
-    // Mark LOG-02 APPROVED now that LOG-01 is APPROVED
-    dbInstance.commit((db) => {
-      const d2 = db.decisions.find((d) => d.id === log02Id);
-      if (d2) d2.status = 'APPROVED';
-    });
 
     // 1f. RedAgent Adversarial Falsification Audit + Time-Traveler What-If Simulation BEFORE withdrawal
     const falsifyRes = await req(baseUrl, 'POST', `/api/v1/decisions/${log01Id}/falsify`, {}, auth);
@@ -916,11 +920,8 @@ async function runCrossIndustryScenarios() {
       },
       auth
     );
-    dbInstance.commit((db) => {
-      const d2 = db.decisions.find((d) => d.id === fin02Id);
-      if (d2) d2.status = 'APPROVED';
-    });
-
+    const finApproval = await judge(fin01Id);
+    await judge(fin03Id);
     // Trigger CONTRADICTION via founder challenge / disputed bank-feed security policy
     const challengeRes = await req(
       baseUrl,
@@ -944,7 +945,7 @@ async function runCrossIndustryScenarios() {
     results.scenario2_FinTechGST = {
       trigger: 'Contradictory security policy challenge on verified commitment',
       durationMs: s2Ms,
-      approvedBeforeContradiction: finEv2.body.decisionStatus === 'APPROVED',
+      approvedBeforeContradiction: finApproval.body.status === 'APPROVED',
       challengeStatus: challengeRes.status,
       afterContradiction: {
         fin01Status: fin01After?.status,
@@ -953,7 +954,7 @@ async function runCrossIndustryScenarios() {
         autoDraftedRevalidationCount: s2Drafts.length,
       },
       passed:
-        finEv2.body.decisionStatus === 'APPROVED' &&
+        finApproval.body.status === 'APPROVED' &&
         challengeRes.status === 200 &&
         fin01After?.status === 'REVALIDATION' &&
         fin02After?.status === 'PAUSED' &&
@@ -1090,16 +1091,16 @@ async function runCrossIndustryScenarios() {
       },
       auth
     );
+    const eduApproval = await judge(edu01Id);
+    await judge(edu03Id);
     dbInstance.commit((db) => {
-      const d2 = db.decisions.find((d) => d.id === edu02Id);
-      if (d2) d2.status = 'APPROVED';
       // Expire the 2nd evidence item 48 hours ago to test autonomous expiry monitor
       const d1 = db.decisions.find((d) => d.id === edu01Id);
       const ev = d1?.evidence.find((e) => e.id === eduEv2.body.evidenceId);
       if (ev) ev.expiresAt = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
     });
 
-    // Run AUTONOMOUS EXPIRY MONITOR SWEEP (zero manual recalculation)
+    // Invoke the manual sweep endpoint
     const sweepStart = performance.now();
     const sweepRes = await req(baseUrl, 'POST', '/api/v1/monitor/sweep', {}, auth);
     const sweepLatencyMs = Number((performance.now() - sweepStart).toFixed(2));
@@ -1117,10 +1118,10 @@ async function runCrossIndustryScenarios() {
     const expiredCount = Array.isArray(sweepRes.body.expiredEvidenceItems) ? sweepRes.body.expiredEvidenceItems.length : 0;
 
     results.scenario3_EdTechCohort = {
-      trigger: 'Autonomous background expiry monitor (48h stale evidence, zero manual recalculation)',
+      trigger: 'Manual sweep of expired test evidence',
       durationMs: s3Ms,
       regressionDetectionLatencyMs: sweepLatencyMs,
-      approvedBeforeExpiry: eduEv2.body.decisionStatus === 'APPROVED',
+      approvedBeforeExpiry: eduApproval.body.status === 'APPROVED',
       sweepExpiredCount: expiredCount,
       sweepReopened: sweepRes.body.reopenedDecisions,
       afterAutonomousSweep: {
@@ -1130,7 +1131,7 @@ async function runCrossIndustryScenarios() {
         autoDraftedRevalidationCount: s3Drafts.length,
       },
       passed:
-        eduEv2.body.decisionStatus === 'APPROVED' &&
+        eduApproval.body.status === 'APPROVED' &&
         expiredCount >= 1 &&
         edu01After?.status === 'REVALIDATION' &&
         edu02After?.status === 'PAUSED' &&

@@ -745,7 +745,7 @@ export const DecisionWorkspaceView: React.FC = () => {
         ))}
       </div>
 
-      {selectedDecision.missingInfo && (
+      {passCount < totalCriteria && selectedDecision.missingInfo && (
         <div className="bg-surface-secondary/70 border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="block font-label text-[12px] font-semibold text-text-primary">
@@ -782,7 +782,9 @@ export const DecisionWorkspaceView: React.FC = () => {
           </h3>
         </div>
         <p className="font-body text-[13px] text-text-secondary max-w-prose">
-          {selectedDecision.consequencesSummary}
+          This commitment covers {formatINR(selectedDecision.budget)} over {selectedDecision.timeline}.
+          {' '}{passCount} of {selectedDecision.acceptanceCriteria.length} criteria pass.
+          {' '}Decision status: {selectedDecision.status}.
         </p>
       </div>
 
@@ -790,7 +792,7 @@ export const DecisionWorkspaceView: React.FC = () => {
         <div className="bg-primary-container/55 border border-primary/20 rounded-xl p-4 flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">
             <span className="font-label text-[13px] font-semibold text-on-primary-container">
-              Recorded judgment: {selectedDecision.judgmentRecord.action}
+              Last recorded judgment: {selectedDecision.judgmentRecord.action}
             </span>
             <span className="font-mono text-[11px] text-text-secondary tabular-nums">
               {selectedDecision.judgmentRecord.timestamp}
@@ -820,6 +822,14 @@ export const DecisionWorkspaceView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button"
+            className="px-3.5 py-1.5 border border-border rounded-lg text-[12px] disabled:opacity-50"
+            disabled={!selectedDecision.versionHash || !selectedDecision.acceptanceCriteria.length ||
+              selectedDecision.acceptanceCriteria.some(c => c.status !== 'PASS') ||
+              selectedDecision.evidence.some(e => e.status === 'DISPUTED') || selectedDecision.status === 'APPROVED'}
+            onClick={() => applyFounderJudgment(selectedDecision.id, 'approve')}>
+            Approve decision
+          </button>
           <button
             type="button"
             onClick={() => {

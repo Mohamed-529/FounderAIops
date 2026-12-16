@@ -64,6 +64,8 @@ export interface StoredDecision {
   }>;
   consequencesSummary: string;
   judgmentRecord?: {
+    reviewedHash?: string;
+    judgmentId?: string;
     action: string;
     reason?: string;
     timestamp: string;
@@ -139,6 +141,9 @@ export interface StoredJob {
 }
 
 export interface StoredGraphSnapshot {
+  decisions?: StoredDecision[]; // Legacy summaries have no replayable payload.
+  stateHash?: string;
+  decisionVersions?: Record<string, string>;
   id: string;
   workspaceId: string;
   version: string;
@@ -180,21 +185,53 @@ export interface StorageStatus {
 }
 
 export function computeDecisionVersionHash(dec: StoredDecision): string {
-  const canonical = JSON.stringify({
-    id: dec.id,
-    status: dec.status,
-    budget: dec.budget,
-    timeline: dec.timeline,
-    criteria: dec.acceptanceCriteria.map((c) => `${c.id}:${c.status}:${c.currentCount}/${c.requiredCount}`),
-    evidence: dec.evidence.map((e) => `${e.id}:${e.status}:${e.accepted}:${e.challengeNote || ''}:${e.versionHash}`),
-  });
+  const canonical = JSON.stringify(dec);
   return crypto.createHash('sha256').update(canonical).digest('hex');
+}
+
+function freezeHistory(value: unknown): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) freezeHistory(child);
+}
+
+function digest(value: unknown): string {
+  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export function verifySnapshot(snapshot: StoredGraphSnapshot): boolean {
+  const { hash, ...payload } = snapshot;
+  return !!snapshot.decisions && hash === digest(payload) && snapshot.stateHash === digest(snapshot.decisions);
+}
+
+// Capture the entire tenant graph once per changed transaction, including cascade effects.
+export function captureGraphs(db: AppDatabase): AppDatabase {
+  for (const { workspaceId } of db.workspaces) {
+    const decisions = db.decisions.filter(d => d.workspaceId === workspaceId);
+    const prior = db.graphSnapshots.find(s => s.workspaceId === workspaceId && s.decisions);
+    const stateHash = digest(decisions);
+    if (prior?.stateHash === stateHash || (!prior && !decisions.length)) continue;
+    const affected = decisions.filter(d => ['REVALIDATION', 'PAUSED'].includes(d.status));
+    const payload = {
+      id: crypto.randomUUID(), workspaceId, version: 'rev-' + (db.graphSnapshots.filter(s => s.workspaceId === workspaceId).length + 1),
+      timestamp: new Date().toISOString(),
+      description: prior ? db.auditEvents.find(a => a.workspaceId === workspaceId)?.meta || 'Decision update' : 'Initial recorded state',
+      decisions: JSON.parse(JSON.stringify(decisions)) as StoredDecision[], stateHash,
+      decisionVersions: Object.fromEntries(decisions.map(d => [d.id, computeDecisionVersionHash(d)])),
+      affectedDecisions: affected.map(d => d.id),
+      unaffectedDecisions: decisions.filter(d => !affected.includes(d)).map(d => d.id),
+    };
+    const snapshot = { ...payload, hash: digest(payload) };
+    freezeHistory(snapshot);
+    db.graphSnapshots.unshift(snapshot);
+  }
+  return db;
 }
 
 export function createDefaultDb(): AppDatabase {
   const now = new Date();
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-  return {
+  return captureGraphs({
     workspaces: [
       {
         workspaceId: 'ws-dental-demo-01',
@@ -637,29 +674,8 @@ export function createDefaultDb(): AppDatabase {
     ],
     jobs: [],
     approvalSnapshots: [],
-    graphSnapshots: [
-      {
-        id: 'GSNAP-v1.2',
-        workspaceId: 'ws-dental-demo-01',
-        version: 'v1.2',
-        timestamp: '2026-12-14 14:20 IST',
-        description: 'All 3 pilot commitments verified. DEC-01 & DEC-02 approved for build.',
-        hash: crypto.createHash('sha256').update('v1.2-snapshot-valid').digest('hex'),
-        affectedDecisions: [],
-        unaffectedDecisions: ['DEC-01', 'DEC-02', 'DEC-03'],
-      },
-      {
-        id: 'GSNAP-v1.3',
-        workspaceId: 'ws-dental-demo-01',
-        version: 'v1.3',
-        timestamp: '2026-12-16 05:42 IST',
-        description: 'DentCare Clinic withdrew. Regression cascade reopened DEC-01 & paused DEC-02.',
-        hash: crypto.createHash('sha256').update('v1.3-snapshot-regressed').digest('hex'),
-        affectedDecisions: ['DEC-01', 'DEC-02'],
-        unaffectedDecisions: ['DEC-03'],
-      },
-    ],
-  };
+    graphSnapshots: [],
+  });
 }
 
 class PersistentDatabase {
@@ -810,7 +826,12 @@ class PersistentDatabase {
     if (!workspaces.some((w) => w.workspaceId === 'ws-medtech-isolated-02')) {
       workspaces.push(defaults.workspaces[1]!);
     }
-    return {
+    parsed.graphSnapshots?.forEach(freezeHistory);
+    // Old automatically promoted decisions require a fresh founder judgment.
+    for (const d of parsed.decisions ?? []) {
+      if (d.status === 'APPROVED' && !d.judgmentRecord?.reviewedHash) d.status = 'NEEDS REVIEW';
+    }
+    return captureGraphs({
       workspaces,
       decisions: Array.isArray(parsed.decisions) ? parsed.decisions : defaults.decisions,
       experiments: Array.isArray(parsed.experiments) ? parsed.experiments : defaults.experiments,
@@ -821,11 +842,8 @@ class PersistentDatabase {
       auditEvents: Array.isArray(parsed.auditEvents) ? parsed.auditEvents : defaults.auditEvents,
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
       approvalSnapshots: Array.isArray(parsed.approvalSnapshots) ? parsed.approvalSnapshots : [],
-      graphSnapshots:
-        Array.isArray(parsed.graphSnapshots) && parsed.graphSnapshots.length > 0
-          ? parsed.graphSnapshots
-          : defaults.graphSnapshots,
-    };
+      graphSnapshots: parsed.graphSnapshots ?? [],
+    });
   }
 
   private load(): AppDatabase {
@@ -836,9 +854,10 @@ class PersistentDatabase {
         if (parsed && Array.isArray(parsed.decisions)) {
           return this.normalizeLoaded(parsed);
         }
+        throw new Error('Invalid workspace data');
       }
-    } catch {
-      // Fallback to clean default state if file is missing or unreadable
+    } catch (error) {
+      throw new Error('Cannot read saved workspace. Refusing to replace history.', { cause: error });
     }
     const fresh = createDefaultDb();
     this.saveLocalFile(fresh);
@@ -876,7 +895,7 @@ class PersistentDatabase {
           await col.replaceOne(
             { _id: 'primary' },
             { state: snapshot, updatedAt: persistedAt },
-            { upsert: true }
+            { upsert: true, ignoreUndefined: true }
           );
           this.mongoLastPersistedAt = persistedAt;
         } catch (err) {
@@ -898,6 +917,7 @@ class PersistentDatabase {
 
   public commit(mutator: (db: AppDatabase) => void): AppDatabase {
     mutator(this.data);
+    captureGraphs(this.data);
     this.save(this.data);
     return this.data;
   }
@@ -929,16 +949,11 @@ class PersistentDatabase {
           db.interviewSessions[tok] = sess;
         }
       }
-      db.auditEvents = [
-        ...db.auditEvents.filter((a) => a.workspaceId !== workspaceId),
-        ...fresh.auditEvents.filter((a) => a.workspaceId === workspaceId),
-      ];
-      db.jobs = db.jobs.filter((j) => j.workspaceId !== workspaceId);
-      db.approvalSnapshots = db.approvalSnapshots.filter((s) => s.workspaceId !== workspaceId);
-      db.graphSnapshots = [
-        ...db.graphSnapshots.filter((s) => s.workspaceId !== workspaceId),
-        ...fresh.graphSnapshots.filter((s) => s.workspaceId === workspaceId),
-      ];
+      db.auditEvents.unshift({
+        id: crypto.randomUUID(), workspaceId, action: 'WORKSPACE_RESET',
+        timestamp: new Date().toISOString(), actor: 'Demo founder', meta: 'Demo workspace reset, history retained',
+      });
+      db.jobs = db.jobs.filter(j => j.workspaceId !== workspaceId);
     });
   }
 
@@ -979,13 +994,13 @@ class PersistentDatabase {
     return { job, deduplicated: false };
   }
 
-  public claimNextJob(workspaceId: string, leaseMs = 30000): StoredJob | null {
+  public claimNextJob(workspaceId: string, leaseMs = 30000, jobId?: string): StoredJob | null {
     const now = Date.now();
     let claimed: StoredJob | null = null;
 
     this.commit((db) => {
       const candidate = db.jobs.find(
-        (j) => j.workspaceId === workspaceId && j.status === 'PENDING' && j.attempts < j.maxAttempts
+        (j) => (!jobId || j.id === jobId) && j.workspaceId === workspaceId && j.status === 'PENDING' && j.attempts < j.maxAttempts
       );
       if (!candidate) return;
       candidate.status = 'RUNNING';

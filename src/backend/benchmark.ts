@@ -1,3 +1,4 @@
+import { captureGraphs, createDefaultDb, verifySnapshot } from './persistence.ts';
 import { performance } from 'perf_hooks';
 import { classifyEvidenceText, EvidenceClass } from './classifier.ts';
 import { verifyEvidenceProvenance } from './provenance.ts';
@@ -594,17 +595,31 @@ function runRegressionGoldScenarios(): RegressionScenarioResult[] {
     results.push({ id, name, founderOpsPassed: ok, baselinePassed, latencyMs });
   };
 
+  // Separate fixture so benchmarking never rewrites the active workspace.
+  const fixture = createDefaultDb();
+  const pilot = fixture.decisions.find(d => d.id === 'DEC-01')!;
+  const criterion = pilot.acceptanceCriteria.find(c => c.id === 'AC-04')!;
+  const evidence = pilot.evidence.find(e => e.id === 'EV-07')!;
+  for (const active of [true, false]) {
+    criterion.status = active ? 'PASS' : 'FAIL';
+    criterion.currentCount = active ? 3 : 2;
+    pilot.status = active ? 'NEEDS REVIEW' : 'REVALIDATION';
+    evidence.status = active ? 'VERIFIED' : 'WITHDRAWN';
+    evidence.accepted = active;
+    captureGraphs(fixture);
+  }
+
   // 1. Evidence withdrawal drops AC-04 3/3 -> 2/3 & reopens DEC-01
   runScenario(
     'REG-01',
     'Evidence withdrawal reopens DEC-01 (3/3 -> 2/3)',
     () => {
-      const g12 = computeDependencyGraph('v1.2');
-      const g13 = computeDependencyGraph('v1.3');
+      const g12 = computeDependencyGraph('v1.2', Date.now(), 'ws-dental-demo-01', fixture);
+      const g13 = computeDependencyGraph('v1.3', Date.now(), 'ws-dental-demo-01', fixture);
       return (
         g12.nodes.find((n) => n.id === 'AC-04')?.status === 'PASS (3/3)' &&
         g13.nodes.find((n) => n.id === 'AC-04')?.status === 'FAIL (2/3)' &&
-        g13.nodes.find((n) => n.id === 'DEC-01')?.status === 'REOPENED'
+        g13.nodes.find((n) => n.id === 'DEC-01')?.status === 'REVALIDATION'
       );
     },
     true // Baseline stateless check can spot direct local status
@@ -797,10 +812,9 @@ function runRegressionGoldScenarios(): RegressionScenarioResult[] {
     'REG-12',
     'Snapshot SHA-256 hash integrity and v1.2 != v1.3 differentiation',
     () => {
-      const g = computeDependencyGraph('v1.3');
-      const s12 = g.snapshots.find((s) => s.version === 'v1.2');
-      const s13 = g.snapshots.find((s) => s.version === 'v1.3');
-      return Boolean(s12 && s13 && s12.hash.length === 64 && s13.hash.length === 64 && s12.hash !== s13.hash);
+      const [after, before] = fixture.graphSnapshots;
+      return verifySnapshot(after) && verifySnapshot(before) && after.stateHash !== before.stateHash &&
+        !verifySnapshot({ ...after, decisions: before.decisions });
     },
     false
   );

@@ -1,5 +1,7 @@
 # Responsible AI, Participant Privacy & Security Documentation — FounderOps
 
+Withdrawal invalidates active evidence. It does not erase earlier audit events, saved responses or graph revisions, which can contain quotes. Use synthetic data for demonstrations. Establish retention and deletion procedures before collecting real participant data.
+
 ## 1. Participant Privacy & Consent Governance
 
 FounderOps interviews external clinic operators via public token links (`/i/:token`). Participant dignity and data sovereignty are enforced at the API and persistence layers:

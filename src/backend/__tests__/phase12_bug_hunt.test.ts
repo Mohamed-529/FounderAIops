@@ -125,7 +125,7 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
     assert.strictEqual(dec01.budget, 200000);
   });
 
-  await t.test('BUG-03: Workspace reset clears stale approvalSnapshots & jobs and avoids EXP ID collision', async () => {
+  await t.test('BUG-03: Workspace reset retains approval history, clears jobs and avoids EXP ID collision', async () => {
     dbInstance.reset();
     const { token } = await loginAs(baseUrl, 'aarav@dentalops.in');
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
@@ -137,17 +137,20 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
       headers,
       body: JSON.stringify({ actionType: 'defer', reason: 'Hold before reset check', expectedVersionHash: currentHash() }),
     });
-    await fetch(`${baseUrl}/api/v1/workspace/reset`, { method: 'POST', headers });
+    const previous = dbInstance.getDb();
+    const auditId = previous.auditEvents[0].id;
+    const snapshotId = previous.graphSnapshots[0].id;
+    const reset = await fetch(`${baseUrl}/api/v1/workspace/reset`, { method: 'POST', headers });
+    assert.equal(reset.status, 200);
+    assert.ok(previous.auditEvents.some(e => e.id === auditId));
+    assert.ok(previous.graphSnapshots.some(e => e.id === snapshotId));
 
     const dbAfter = dbInstance.getDb();
     assert.strictEqual(
       dbAfter.jobs.filter((j) => j.workspaceId === 'ws-dental-demo-01').length,
       0
     );
-    assert.strictEqual(
-      dbAfter.approvalSnapshots.filter((s) => s.workspaceId === 'ws-dental-demo-01').length,
-      0
-    );
+    assert.ok(dbAfter.approvalSnapshots.some(s => s.workspaceId === 'ws-dental-demo-01'));
 
     // Ensure unique EXP IDs even when non-contiguous IDs exist
     dbInstance.commit((d) => {
@@ -208,6 +211,9 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
       body: JSON.stringify({ organizationName: 'Metro Dental' }),
     }).then((r) => r.json());
     assert.ok(completed.evidenceId);
+    const completedDecision = dbInstance.getDb().decisions.find(d => d.id === 'DEC-01')!;
+    assert.equal(completedDecision.acceptanceCriteria.find(c => c.id === 'AC-04')?.status, 'PASS');
+    assert.equal(completedDecision.status, 'NEEDS REVIEW');
 
     await fetch(`${baseUrl}/api/v1/decisions/DEC-01/evidence/${completed.evidenceId}/reclassify`, {
       method: 'POST',
@@ -435,9 +441,9 @@ test('Phase 12 Bug Hunt & Security Regression Suite', async (t) => {
     const v13Ev04 = v13.nodes.find((n: any) => n.id === 'EV-04');
     const v13Ev07 = v13.nodes.find((n: any) => n.id === 'EV-07');
 
-    assert.strictEqual(v12Ac04.status, 'PASS (3/3)');
+    assert.strictEqual(v12Ac04.status, 'FAIL (2/3)');
     assert.strictEqual(v12Ev09.status, 'VERIFIED');
-    assert.strictEqual(v12Ac06.status, 'REVIEW');
+    assert.strictEqual(v12Ac06.status, 'REVIEW (1/2)');
     assert.strictEqual(v13Ac04.status, 'FAIL (2/3)');
     assert.strictEqual(v13Ev09.status, 'DISPUTED');
     assert.strictEqual(v13Ev04.status, 'VERIFIED');

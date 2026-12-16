@@ -309,6 +309,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
           )}
         </header>
 
+        <main>
         <AnimatePresence mode="wait">
           {screenState === 'active' && (
             <motion.div
@@ -364,7 +365,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
               </div>
 
               {/* Adaptive Question Card */}
-              <motion.main
+              <motion.div
                 key={`step-${step}`}
                 initial={prefersReduced ? false : { opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -454,7 +455,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
                       {!loading && <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
                     </button>
                   </div>
-              </motion.main>
+              </motion.div>
             </motion.div>
           )}
 
@@ -615,6 +616,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
             </motion.section>
           )}
         </AnimatePresence>
+        </main>
       </div>
 
       <footer className="w-full pt-8 text-center">

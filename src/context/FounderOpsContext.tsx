@@ -57,7 +57,7 @@ interface FounderOpsContextValue {
   toggleEvidenceAccepted: (decisionId: string, evidenceId: string) => void;
   applyFounderJudgment: (
     decisionId: string,
-    actionType: 'defer' | 'revise' | 'reject' | 'override',
+    actionType: 'approve' | 'defer' | 'revise' | 'reject' | 'override',
     payload?: { reason?: string; revisedBudget?: number; revisedTimeline?: string }
   ) => void;
   approveAndLaunchExperiment: (experimentId: string) => Promise<{ ok: boolean; shareUrl?: string; error?: string }>;
@@ -489,7 +489,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const applyFounderJudgment = useCallback(
     (
       decisionId: string,
-      actionType: 'defer' | 'revise' | 'reject' | 'override',
+      actionType: 'approve' | 'defer' | 'revise' | 'reject' | 'override',
       payload?: { reason?: string; revisedBudget?: number; revisedTimeline?: string }
     ) => {
       const targetDec = decisions.find((d) => d.id === decisionId);

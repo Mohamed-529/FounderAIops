@@ -126,7 +126,7 @@ export const AcceptEvidenceSchema = z.object({
 });
 
 export const FounderJudgmentSchema = z.object({
-  actionType: z.enum(['defer', 'revise', 'reject', 'override']),
+  actionType: z.enum(['approve', 'defer', 'revise', 'reject', 'override']),
   reason: z.string().trim().max(1000).optional(),
   revisedBudget: z.number().finite().min(0).max(1_000_000_000).optional(),
   revisedTimeline: z.string().trim().max(100).optional(),

@@ -25,7 +25,7 @@ flowchart TB
     AUTH["Auth & Tenant Isolation\nHMAC-SHA256 Bearer + scrypt Passcode\nNoSQL Prototype Guard + Rate Limiter"]
     PROV["Exact Provenance Engine\nCharacter Offsets + SSRF Guard (<=256KB)"]
     HYB["Hybrid 4-Class Evidence Classifier\nDeterministic Fail-Closed Guards -> Gemini Fallback"]
-    REG["Autonomous Decision Regression Engine\nTyped DAG + Cycle Check + Topological Cascade\nImmutable SHA-256 Snapshots (v1.2 vs v1.3)"]
+    REG["Autonomous Decision Regression Engine\nTyped DAG + Cycle Check + Topological Cascade\nRecorded workspace revisions + SHA-256"]
     INT["Public Interview Service\nApproval Gate + Consent + Withdrawal Loop"]
     JOBS["Durable Job Runner\nLeases + Crash Recovery + Idempotency"]
     SSE["Server-Sent Events (/api/v1/events)\nWorkspace-Scoped Live Updates"]
@@ -76,3 +76,10 @@ flowchart LR
 - **Workspace Multi-Tenant Isolation**: Every authenticated route scopes reads and writes to `req.workspaceId` extracted from the verified HMAC-SHA256 Bearer token; cross-tenant IDOR attempts return `403`/`404`.
 - **Optimistic Concurrency & Idempotency**: Evidence actions, founder judgments, and experiment launches validate `expectedVersionHash` (`409 Conflict` on stale reads) and support `Idempotency-Key` replay deduplication.
 - **Public Participant Isolation**: `/api/v1/public/interviews/:token` validates that the parent experiment was explicitly approved and launched by a founder (`403` otherwise) and returns only sanitized study metadata — zero decision IDs, budgets, internal criteria, or founder names.
+
+
+## Phase 12.1 execution
+
+A commit captures each changed workspace as a detached decision graph with version hashes. Monitor reconstructs a saved revision at its recorded time. The older hash-only summaries cannot be replayed. The API aliases v1.2 and v1.3 mean previous and current. No previous state exists until the first change.
+
+Expiry jobs run through one bounded consumer in server.ts. The interactive sweep is an on-demand action. MongoDB writes replace one application-state document asynchronously. The queue and history share that document, so the current design assumes a single writer and is subject to the BSON document size limit.

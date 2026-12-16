@@ -92,7 +92,7 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     await expect(page.getByRole('button', { name: /Draft revalidation/i })).toBeVisible();
   });
 
-  test('4. Monitor page: Datadog search + facet rails, live DAG, zoom/pan/fit & historical v1.2 -> v1.3 snapshot diff (Fix #5 & Hook 04)', async ({
+  test('4. Monitor page: Datadog search + facet rails, live DAG, zoom/pan/fit & recorded and current graph switching (Fix #5 & Hook 04)', async ({
     page,
   }) => {
     await authenticateWorkspace(page);
@@ -103,14 +103,14 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     await expect(page.locator('.react-flow').first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByPlaceholder(/Filter graph nodes/i)).toBeVisible();
 
-    const v12Button = page.getByRole('button', { name: /v1\.2/i }).first();
-    if (await v12Button.isVisible().catch(() => false)) {
-      await v12Button.click();
-    }
-    const v13Button = page.getByRole('button', { name: /v1\.3/i }).first();
-    if (await v13Button.isVisible().catch(() => false)) {
-      await v13Button.click();
-    }
+    const saved = page.getByRole('button', { name: /rev-\d+.*SHA/i }).first();
+    const replay = page.waitForResponse(r => r.url().includes('/monitor/graph?version=rev-'));
+    await saved.click();
+    expect((await replay).ok()).toBeTruthy();
+    await expect(page.getByRole('button', { name: /Run autonomous expiry sweep/i })).toBeDisabled();
+    const current = page.waitForResponse(r => r.url().includes('/monitor/graph?version=v1.3'));
+    await page.getByRole('button', { name: /^Current$/i }).click();
+    expect((await current).ok()).toBeTruthy();
   });
 
   test('5. Public Interview page: Outset single-question focus, zero internal leakage, consent gate & exit-early (Fix #6 & Hook 05)', async ({
@@ -150,6 +150,8 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     await page.goto(`/i/${interviewToken}`);
 
     await expect(page.getByText(/Workflow Research Study|consent/i).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.getByRole('main').getByRole('checkbox')).toBeVisible();
     const bodyText = await page.locator('body').innerText();
     expect(bodyText).not.toMatch(/DEC-01|DEC-02|3,45,000|345000|Aarav Mehta/);
 

@@ -22,6 +22,16 @@ test('FounderOps Phase 6 & Phase 8 Autonomous Decision Regression & Interview In
   t.after(() => fs.rmSync(storePath, { force: true }));
 
   await t.test('1. Evidence withdrawal changes threshold from 3/3 to 2/3 and triggers revalidation', () => {
+    // Record a real change and its reversal, then read the prior committed state.
+    for (const active of [true, false]) dbInstance.commit(db => {
+      const dec = db.decisions.find(d => d.id === 'DEC-01')!;
+      const ev = dec.evidence.find(e => e.id === 'EV-07')!;
+      ev.status = active ? 'VERIFIED' : 'WITHDRAWN';
+      ev.accepted = active;
+      const criterion = dec.acceptanceCriteria.find(c => c.id === 'AC-04')!;
+      criterion.currentCount = active ? 3 : 2;
+      criterion.status = active ? 'PASS' : 'FAIL';
+    });
     const graphBefore = computeDependencyGraph('v1.2');
     const ac04Before = graphBefore.nodes.find((n) => n.id === 'AC-04');
     assert.strictEqual(ac04Before?.status, 'PASS (3/3)');
@@ -31,7 +41,7 @@ test('FounderOps Phase 6 & Phase 8 Autonomous Decision Regression & Interview In
     assert.strictEqual(ac04After?.status, 'FAIL (2/3)');
 
     const dec01 = graphAfter.nodes.find((n) => n.id === 'DEC-01');
-    assert.strictEqual(dec01?.status, 'REOPENED');
+    assert.strictEqual(dec01?.status, 'REVALIDATION');
   });
 
   await t.test('2. Direct and multi-level dependency propagation (DEC-01 -> DEC-02)', () => {
@@ -65,7 +75,7 @@ test('FounderOps Phase 6 & Phase 8 Autonomous Decision Regression & Interview In
 
   await t.test('6. Historical snapshot cryptographic integrity', () => {
     const graph = computeDependencyGraph('v1.3');
-    assert.strictEqual(graph.snapshots.length, 2);
+    assert.strictEqual(graph.snapshots.length, 3);
     for (const snap of graph.snapshots) {
       assert.ok(snap.hash);
       assert.strictEqual(snap.hash.length, 64);

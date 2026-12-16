@@ -1,3 +1,4 @@
+import { runWorkerTick } from '../worker.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { createApiApp } from '../app.ts';
-import { dbInstance } from '../persistence.ts';
+import { computeDecisionVersionHash, verifySnapshot, dbInstance } from '../persistence.ts';
 import { issueSessionToken } from '../auth.ts';
 import {
   detectCycle,
@@ -269,7 +270,7 @@ test('Phase 10.1 Mechanism 5 (DocSync): Human Disagreement Queue prioritizes con
     );
     assert.equal(stale.status, 409);
 
-    // Positive: valid hash resolves disagreement & approves decision
+    // Positive: valid hash resolves disagreement and awaits founder decision
     const resolved = await httpJson(
       baseUrl,
       'POST',
@@ -282,7 +283,7 @@ test('Phase 10.1 Mechanism 5 (DocSync): Human Disagreement Queue prioritizes con
       auth
     );
     assert.equal(resolved.status, 200);
-    assert.equal(resolved.body.decisionStatus, 'APPROVED');
+    assert.equal(resolved.body.decisionStatus, 'NEEDS REVIEW');
   });
 });
 
@@ -331,7 +332,10 @@ test('Phase 10.1 Mechanisms 6 & 7 (RedAgent + Time-Traveler): Adversarial falsif
       },
       auth
     );
-    assert.equal(ev.body.decisionStatus, 'APPROVED');
+    assert.equal(ev.body.decisionStatus, 'NEEDS REVIEW');
+    const approval = await httpJson(baseUrl, 'POST', '/api/v1/decisions/LOG-10/judgment',
+      { actionType: 'approve', expectedVersionHash: ev.body.decisionVersionHash }, auth);
+    assert.equal(approval.body.status, 'APPROVED');
     dbInstance.commit((db) => {
       const d = db.decisions.find((x) => x.id === 'LOG-11' && x.workspaceId === workspaceId);
       if (d) d.status = 'APPROVED';
@@ -451,7 +455,7 @@ test('Phase 10.2 Autonomous Expiry Monitor: reopens affected branch, pauses depe
       },
       auth
     );
-    assert.equal(ev1.body.decisionStatus, 'APPROVED');
+    assert.equal(ev1.body.decisionStatus, 'NEEDS REVIEW');
 
     dbInstance.commit((db) => {
       const d2 = db.decisions.find((x) => x.id === 'EDU-11' && x.workspaceId === workspaceId);
@@ -578,7 +582,7 @@ test('Phase 10.2 & 10.3 Edge Guarantees: cycle rejection, out-of-order events, c
     assert.equal(r2.status, 201);
     const dec = dbInstance.getDb().decisions.find((d) => d.id === 'CONC-01');
     assert.equal(dec?.evidence.length, 2);
-    assert.equal(dec?.status, 'APPROVED');
+    assert.equal(dec?.status, 'NEEDS REVIEW');
   });
 
   // 4. Production mode never silently writes local JSON fallback
@@ -596,4 +600,130 @@ test('Phase 10.2 & 10.3 Edge Guarantees: cycle rejection, out-of-order events, c
     dbInstance.useStoreFile(prevStore);
     if (fs.existsSync(prodTmp)) fs.unlinkSync(prodTmp);
   }
+});
+
+const pilotQuote = 'Fleet director confirmed manual spoilage pain and is willing to pay for a paid pilot.';
+async function pilotFixture(baseUrl: string, auth: Record<string, string>) {
+  const post = (path: string, body: object, headers = auth) => httpJson(baseUrl, 'POST', '/api/v1/' + path, body, headers);
+  const root = 'decisions/FLEET';
+  const get = (id = 'FLEET') => dbInstance.getDb().decisions.find(d => d.id === id)!;
+  const approve = (expectedVersionHash = computeDecisionVersionHash(get()), headers = auth) =>
+    post(root + '/judgment', { actionType: 'approve', expectedVersionHash }, headers);
+  const ingest = (excerpt: string, expiresAt?: string) => post(root + '/evidence', {
+    title: 'Fleet pilot', excerpt, sourceContent: excerpt, affects: 'GATE', expiresAt, useLiveAi: false,
+  });
+  const decision = {
+    id: 'FLEET', shortTitle: 'Dispatch pilot',
+    assumptions: [{ id: 'ASSUME', title: 'Demand', detail: 'Requires GATE', status: 'OPEN' }],
+    acceptanceCriteria: [{ id: 'GATE', label: 'One buyer', requiredCount: 1, currentCount: 0, status: 'UNKNOWN', causalSummary: 'Pending' }],
+  };
+  assert.equal((await post('decisions', { ...decision, status: 'APPROVED' })).status, 400);
+  assert.equal((await post('decisions', decision)).status, 201);
+  assert.equal((await post('decisions', { id: 'VAN', dependentOn: 'FLEET', shortTitle: 'Lease van' })).status, 201);
+  assert.equal((await post('decisions', { id: 'SHIP', shortTitle: 'Unrelated shipment' })).status, 201);
+  return { post, get, approve, ingest };
+}
+
+test('12.1 Founder gate, simulation, contradiction cascade and stale judgment', async () => {
+  await withIsolatedServer(async ({ baseUrl, auth, workspaceId }) => {
+    const { get, approve, ingest } = await pilotFixture(baseUrl, auth);
+    assert.equal((await approve()).status, 409);
+    const sim = simulatePreCommitmentRegression(workspaceId, [
+      { targetType: 'CRITERION', targetId: 'GATE', simulatedStatus: 'PASS' },
+      { targetType: 'DECISION', targetId: 'FLEET', simulatedStatus: 'APPROVED' },
+    ]);
+    assert.equal(sim.simulatedDecisionStates.find(d => d.id === 'FLEET')?.afterStatus, 'NEEDS REVIEW');
+    assert.equal(get().acceptanceCriteria[0].status, 'UNKNOWN');
+    const support = await ingest(pilotQuote);
+    assert.equal(support.body.decisionStatus, 'NEEDS REVIEW');
+    const reviewed = support.body.decisionVersionHash;
+    const reviewer = issueSessionToken({ workspaceId, role: 'reviewer', userId: 'reviewer', founderName: 'Reader',
+      email: 'reader@example.test', demoMode: false });
+    assert.equal((await approve(reviewed, {})).status, 401);
+    assert.equal((await approve(reviewed, { Authorization: 'Bearer ' + reviewer })).status, 403);
+    assert.equal((await approve(reviewed)).body.status, 'APPROVED');
+    assert.equal(get().judgmentRecord?.reviewedHash, reviewed);
+    const unrelated = structuredClone(get('SHIP'));
+    const negative = await ingest('We will not commit to a 14-day pilot right now.');
+    assert.equal(negative.body.classification.classification, 'CONTRADICTORY');
+    assert.equal(get().status, 'REVALIDATION');
+    assert.equal(get().acceptanceCriteria[0].status, 'REVIEW');
+    assert.equal(get('VAN').status, 'PAUSED');
+    assert.deepEqual(get('SHIP'), unrelated);
+    assert.equal((await approve(reviewed)).status, 409);
+    assert.equal((await approve()).status, 409);
+    assert.ok(dbInstance.getDb().experiments.some(e => e.linkedDecisionId === 'FLEET' &&
+      e.linkedCriterionId === 'GATE' && e.status === 'AWAITING APPROVAL'));
+  });
+});
+
+test('12.1 Replay detached state after restart, reject tampering and unauthorized reset', async () => {
+  await withIsolatedServer(async ({ baseUrl, auth, workspaceId }) => {
+    const { post, ingest, approve } = await pilotFixture(baseUrl, auth);
+    await ingest(pilotQuote);
+    await approve();
+    const snapshot = dbInstance.getDb().graphSnapshots[0];
+    const original = JSON.stringify(snapshot);
+    assert.ok(verifySnapshot(snapshot));
+    assert.ok(Object.isFrozen(snapshot.decisions![0]));
+    assert.equal(verifySnapshot({ ...snapshot, version: 'rev-99' }), false);
+    await ingest('We will not commit to a 14-day pilot right now.');
+    const before = JSON.stringify(dbInstance.getDb());
+    assert.equal((await post('workspace/reset', {})).status, 403);
+    assert.equal(JSON.stringify(dbInstance.getDb()), before);
+    dbInstance.reload();
+    const persisted = dbInstance.getDb().graphSnapshots.find(s => s.id === snapshot.id)!;
+    assert.equal(JSON.stringify(persisted), original);
+    const graph = computeDependencyGraph(persisted.version, Date.now(), workspaceId);
+    assert.equal(graph.nodes.find(n => n.id === 'FLEET')?.status, 'APPROVED');
+    assert.equal(graph.nodes.find(n => n.id === 'GATE')?.status, 'PASS (1/1)');
+    assert.equal(graph.nodes.find(n => n.id === 'ASSUME')?.status, 'VALID');
+    assert.equal(graph.nodes.filter(n => n.type === 'EVIDENCE').length, 1);
+    assert.ok(graph.edges.some(e => e.from === 'FLEET' && e.to === 'VAN'));
+    assert.throws(() => computeDependencyGraph(persisted.version, Date.now(), 'other'));
+  });
+});
+
+test('12.1 Bounded worker recovers lease, expires once, retries and reports terminal failures', async () => {
+  await withIsolatedServer(async ({ baseUrl, auth, workspaceId }) => {
+    const { ingest, approve, get } = await pilotFixture(baseUrl, auth);
+    const future = Date.now() + 120000;
+    await ingest(pilotQuote, new Date(future).toISOString());
+    assert.equal((await approve()).body.status, 'APPROVED');
+    const approvedHash = computeDecisionVersionHash(get());
+    const input = { workspaceId, jobType: 'EXPIRY', payload: {}, idempotencyKey: 'retry' };
+    dbInstance.enqueueJob(input);
+    assert.equal(dbInstance.enqueueJob(input).deduplicated, true);
+    dbInstance.claimNextJob(workspaceId, 10);
+    dbInstance.reload();
+    assert.equal(await runWorkerTick(future + 1), 1);
+    const db = dbInstance.getDb();
+    assert.equal(db.jobs[0].attempts, 2);
+    assert.equal(db.jobs[0].status, 'COMPLETED');
+    assert.equal(get().status, 'REVALIDATION');
+    assert.equal((await approve(approvedHash)).status, 409);
+    assert.equal(await runWorkerTick(future + 2), 0);
+    assert.equal(db.auditEvents.filter(e => e.action === 'AUTONOMOUS_EXPIRY_REGRESSION').length, 1);
+    for (let i = 0; i < 9; i++) dbInstance.enqueueJob({ workspaceId, jobType: 'UNKNOWN', payload: {}, maxAttempts: 2 });
+    assert.equal(await runWorkerTick(), 8);
+    assert.equal(db.jobs[1].status, 'PENDING');
+    assert.equal(await runWorkerTick(), 8);
+    assert.equal(db.jobs[1].status, 'FAILED');
+    assert.match(db.jobs[1].error!, /Unsupported/);
+    assert.equal(db.jobs[9].attempts, 0);
+  });
+});
+
+test('12.1 Scheduler enqueues only due work and does not duplicate expiry', async () => {
+  await withIsolatedServer(async ({ baseUrl, auth }) => {
+    const { get, ingest } = await pilotFixture(baseUrl, auth);
+    const due = Date.now() + 60000;
+    await ingest(pilotQuote, new Date(due).toISOString());
+    assert.equal(await runWorkerTick(due - 1), 0);
+    assert.equal(await runWorkerTick(due), 1);
+    assert.equal(get().status, 'REVALIDATION');
+    assert.equal(await runWorkerTick(due + 1), 0);
+    assert.equal(dbInstance.getDb().jobs.length, 1);
+    assert.equal(dbInstance.getDb().jobs[0].result?.expired, 1);
+  });
 });

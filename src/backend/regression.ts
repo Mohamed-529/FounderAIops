@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { type AppDatabase, computeDecisionVersionHash, dbInstance, type StoredDecision } from './persistence.ts';
+import { type AppDatabase, computeDecisionVersionHash, verifySnapshot, dbInstance, type StoredDecision } from './persistence.ts';
 import {
   ensureRevalidationExperimentDraft,
   matchesCriterionToken,
@@ -37,7 +37,7 @@ export interface DependencyGraph {
   nodes: GraphNode[];
   edges: GraphEdge[];
   snapshots: {
-    version: 'v1.2' | 'v1.3';
+    version: string;
     timestamp: string;
     description: string;
     hash: string;
@@ -237,420 +237,128 @@ export class RegressionEventProcessor {
 }
 
 export function computeDependencyGraph(
-  version: 'v1.2' | 'v1.3' = 'v1.3',
+  version: string = 'v1.3',
   nowMs = Date.now(),
-  workspaceId = 'ws-dental-demo-01'
+  workspaceId = 'ws-dental-demo-01',
+  db = dbInstance.getDb()
 ): DependencyGraph {
-  const db = dbInstance.getDb();
-  const wsDecisions = db.decisions.filter((d) => d.workspaceId === workspaceId);
-  const isBefore = version === 'v1.2';
-
-  const dec01 = wsDecisions.find((d) => d.id === 'DEC-01');
-  const dec02 = wsDecisions.find((d) => d.id === 'DEC-02');
-  const dec03 = wsDecisions.find((d) => d.id === 'DEC-03');
-
-  // Non-demo workspaces build full 4-layer typed DAG directly from their own decisions
-  if (!dec01 && wsDecisions.length > 0) {
-    const dynNodes: GraphNode[] = [];
-    const dynEdges: GraphEdge[] = [];
-    const seenNodeIds = new Set<string>();
-    const addNode = (node: GraphNode) => {
-      if (!seenNodeIds.has(node.id)) {
-        seenNodeIds.add(node.id);
-        dynNodes.push(node);
-      }
-    };
-
-    for (const dec of wsDecisions) {
-      addNode({
-        id: dec.id,
-        type: 'DECISION',
-        label: dec.shortTitle,
-        status: dec.status,
-        detail: `₹${dec.budget.toLocaleString('en-IN')} · ${dec.timeline}`,
-        budget: dec.budget,
-      });
-
-      if (dec.dependentOn) {
-        dynEdges.push({
-          from: dec.dependentOn,
-          to: dec.id,
-          status: dec.status === 'PAUSED' ? 'BROKEN' : 'ACTIVE',
-        });
-      }
-
-      for (const asm of dec.assumptions) {
-        addNode({
-          id: asm.id,
-          type: 'ASSUMPTION',
-          label: asm.title.slice(0, 56),
-          status: asm.status,
-          detail: asm.detail,
-        });
-        dynEdges.push({
-          from: asm.id,
-          to: dec.id,
-          status: asm.status === 'AT RISK' ? 'BROKEN' : 'ACTIVE',
-        });
-      }
-
-      for (const ac of dec.acceptanceCriteria) {
-        addNode({
-          id: ac.id,
-          type: 'CRITERION',
-          label: ac.label.slice(0, 56),
-          status: `${ac.status} (${ac.currentCount}/${ac.requiredCount})`,
-          detail: ac.causalSummary,
-        });
-
-        const linkedAssumptions = dec.assumptions.filter((asm) => textReferencesId(asm.detail, ac.id));
-        if (linkedAssumptions.length > 0) {
-          for (const asm of linkedAssumptions) {
-            dynEdges.push({
-              from: ac.id,
-              to: asm.id,
-              status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE',
-            });
-          }
-        } else {
-          dynEdges.push({
-            from: ac.id,
-            to: dec.id,
-            status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE',
-          });
-        }
-      }
-
-      for (const ev of dec.evidence) {
-        const isExpired = Boolean(ev.expiresAt && new Date(ev.expiresAt).getTime() <= nowMs);
-        const effStatus = isExpired && ev.status === 'VERIFIED' ? 'EXPIRED' : ev.status;
-        addNode({
-          id: ev.id,
-          type: 'EVIDENCE',
-          label: ev.title.slice(0, 56),
-          status: effStatus,
-          detail: ev.quote.slice(0, 140),
-          expiresAt: ev.expiresAt,
-        });
-
-        const matchedCriteria = dec.acceptanceCriteria.filter((ac) => matchesCriterionToken(ev.affects, ac.id));
-        if (matchedCriteria.length > 0) {
-          for (const ac of matchedCriteria) {
-            dynEdges.push({
-              from: ev.id,
-              to: ac.id,
-              status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN',
-            });
-          }
-        } else {
-          dynEdges.push({
-            from: ev.id,
-            to: dec.id,
-            status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN',
-          });
-        }
-      }
-    }
-
-    const evaluation = evaluateGraphRegression(dynNodes, dynEdges, { nowMs });
-    const hash = crypto
-      .createHash('sha256')
-      .update(JSON.stringify(dynNodes.map((n) => `${n.id}:${n.status}`)))
-      .digest('hex');
-
-    const persistedSnaps = db.graphSnapshots
-      .filter((s) => s.workspaceId === workspaceId)
-      .slice(0, 10)
-      .reverse()
-      .map((s) => ({
-        version: 'v1.3' as const,
-        timestamp: s.timestamp,
-        description: `${s.version}: ${s.description}`,
-        hash: s.hash,
-      }));
-
-    return {
-      nodes: dynNodes,
-      edges: dynEdges,
-      snapshots:
-        persistedSnaps.length > 0
-          ? persistedSnaps
-          : [
-              {
-                version: 'v1.3',
-                timestamp: new Date(nowMs).toISOString(),
-                description: 'Live workspace dependency graph snapshot.',
-                hash,
-              },
-            ],
-      evaluation,
-    };
+  const history = db.graphSnapshots.filter(s => s.workspaceId === workspaceId && s.decisions);
+  const selected = version === 'v1.2' ? history[1] : history.find(s => s.version === version);
+  if (version !== 'v1.3' && (!selected || !verifySnapshot(selected))) {
+    throw new Error('Snapshot unavailable or failed integrity verification.');
   }
+  if (selected) nowMs = Date.parse(selected.timestamp);
+  const wsDecisions = selected?.decisions ?? db.decisions.filter(d => d.workspaceId === workspaceId);
+  const dynNodes: GraphNode[] = [];
+  const dynEdges: GraphEdge[] = [];
+  const seenNodeIds = new Set<string>();
+  const addNode = (node: GraphNode) => {
+    if (!seenNodeIds.has(node.id)) {
+      seenNodeIds.add(node.id);
+      dynNodes.push(node);
+    }
+  };
 
-  const ac04 = dec01?.acceptanceCriteria.find((c) => c.id === 'AC-04');
-  const ev07 = dec01?.evidence.find((e) => e.id === 'EV-07');
-
-  const ev07Expired = Boolean(ev07?.expiresAt && new Date(ev07.expiresAt).getTime() <= nowMs);
-  const ac04Current = isBefore ? 3 : ev07Expired ? Math.min(ac04?.currentCount ?? 2, 2) : (ac04?.currentCount ?? 2);
-  const ac04Required = ac04?.requiredCount ?? 3;
-  const ac04Failed = !isBefore && ac04Current < ac04Required;
-  const ev07Withdrawn = !isBefore && (ev07Expired || (ev07 ? ev07.status !== 'VERIFIED' : true));
-
-  const dec01Status = isBefore
-    ? 'APPROVED'
-    : ac04Failed
-      ? 'REOPENED'
-      : dec01?.status === 'REVALIDATION'
-        ? 'REOPENED'
-        : (dec01?.status ?? 'APPROVED');
-
-  const dec02Status = isBefore
-    ? 'APPROVED'
-    : ac04Failed
-      ? 'PAUSED'
-      : (dec02?.status ?? 'NEEDS REVIEW');
-
-  const dec03Status = dec03?.status ?? 'NEEDS REVIEW';
-  const ev09 = dec03?.evidence.find((e) => e.id === 'EV-09');
-  const ac06 = dec03?.acceptanceCriteria.find((c) => c.id === 'AC-06');
-  const asm06 = dec03?.assumptions.find((a) => a.id === 'ASM-06');
-  const ev09Status = isBefore ? 'VERIFIED' : (ev09?.status ?? 'VERIFIED');
-  const ac06Status = isBefore
-    ? 'REVIEW'
-    : ac06
-      ? ac06.status === 'REVIEW'
-        ? 'REVIEW'
-        : `${ac06.status} (${ac06.currentCount}/${ac06.requiredCount})`
-      : 'REVIEW';
-
-  const nodes: GraphNode[] = [
-    {
-      id: 'EV-07',
-      type: 'EVIDENCE',
-      label: isBefore
-        ? 'DentCare Verified'
-        : ev07Expired
-          ? 'DentCare Expired'
-          : ev07Withdrawn
-            ? 'DentCare Withdrew'
-            : 'DentCare Verified',
-      status: isBefore ? 'VERIFIED' : ev07Expired ? 'EXPIRED' : (ev07?.status ?? 'WITHDRAWN'),
-      detail: isBefore
-        ? 'Pilot commitment active (3/3 verified clinics)'
-        : ev07Expired
-          ? 'Evidence expired past validity window'
-          : ev07Withdrawn
-            ? 'Withdrew commitment due to front-desk staff turnover'
-            : 'Pilot commitment reclassified as verified',
-      expiresAt: ev07?.expiresAt,
-    },
-    {
-      id: 'EV-04',
-      type: 'EVIDENCE',
-      label: 'SmileCare Interview',
-      status: isBefore ? 'VERIFIED' : (dec01?.evidence.find((e) => e.id === 'EV-04')?.status ?? 'VERIFIED'),
-      detail: 'Confirmed 90 min daily manual reminder burden across 42 patients/day',
-    },
-    {
-      id: 'EV-09',
-      type: 'EVIDENCE',
-      label: 'Pricing Survey (n=5)',
-      status: ev09Status,
-      detail: 'Confirmed ₹2,400/mo willingness to pay across 5 clinics',
-    },
-    {
-      id: 'AC-04',
-      type: 'CRITERION',
-      label: 'Pilot commitments',
-      status: ac04Failed ? `FAIL (${ac04Current}/${ac04Required})` : `PASS (${ac04Current}/${ac04Required})`,
-      detail: ac04Failed
-        ? `${ac04Current} of ${ac04Required} verified clinics (DentCare withdrawn)`
-        : `${ac04Current} of ${ac04Required} verified clinic pilot commitments active`,
-    },
-    {
-      id: 'AC-01_03',
-      type: 'CRITERION',
-      label: 'Pain & Workaround',
-      status: 'PASS',
-      detail: '4/4 pain confirmed, 3/3 manual workaround verified',
-    },
-    {
-      id: 'AC-06',
-      type: 'CRITERION',
-      label: 'Annual prepay willingness',
-      status: ac06Status,
-      detail: ac06?.causalSummary ?? '1 of 5 clinics indicated prepay preference — unaffected by EV-07',
-    },
-    {
-      id: 'ASM-04',
-      type: 'ASSUMPTION',
-      label: 'Clinics commit pre-build',
-      status: ac04Failed ? 'AT RISK' : 'VALID',
-      detail: ac04Failed ? 'Blocked by AC-04 failure (2/3 pilots)' : 'Supported by verified pilot commitments',
-    },
-    {
-      id: 'ASM-01',
-      type: 'ASSUMPTION',
-      label: 'Manual reminder pain',
-      status: 'VALID',
-      detail: 'Receptionist time waste verified across 4 clinics',
-    },
-    {
-      id: 'ASM-06',
-      type: 'ASSUMPTION',
-      label: 'Annual prepay uptake',
-      status: isBefore ? 'OPEN' : (asm06?.status ?? 'OPEN'),
-      detail: asm06?.detail ?? 'Pending EXP-06 pricing check — isolated branch',
-    },
-    {
-      id: 'DEC-01',
+  for (const dec of wsDecisions) {
+    addNode({
+      id: dec.id,
       type: 'DECISION',
-      label: dec01?.shortTitle ?? 'Dental SaaS Launch',
-      status: dec01Status,
-      detail: `₹${(dec01?.budget ?? 200000).toLocaleString('en-IN')} budget exposure · ${ac04Failed ? 'Approval invalidated by EV-07 withdrawal' : 'Criteria satisfied'}`,
-      budget: dec01?.budget ?? 200000,
-    },
-    {
-      id: 'DEC-02',
-      type: 'DECISION',
-      label: dec02?.shortTitle ?? 'Onboarding Specialist Hire',
-      status: dec02Status,
-      detail: `₹${(dec02?.budget ?? 95000).toLocaleString('en-IN')} budget exposure (Dependent on DEC-01)`,
-      budget: dec02?.budget ?? 95000,
-    },
-    {
-      id: 'DEC-03',
-      type: 'DECISION',
-      label: dec03?.shortTitle ?? 'Annual Pricing Tier',
-      status: dec03Status,
-      detail: `₹${(dec03?.budget ?? 50000).toLocaleString('en-IN')} budget exposure (Unaffected branch)`,
-      budget: dec03?.budget ?? 50000,
-    },
-  ];
-
-  const cascadeBroken = ac04Failed;
-  const edges: GraphEdge[] = [
-    { from: 'EV-07', to: 'AC-04', status: ev07Withdrawn ? 'BROKEN' : 'ACTIVE' },
-    { from: 'AC-04', to: 'ASM-04', status: cascadeBroken ? 'BROKEN' : 'ACTIVE' },
-    { from: 'ASM-04', to: 'DEC-01', status: cascadeBroken ? 'BROKEN' : 'ACTIVE' },
-    { from: 'DEC-01', to: 'DEC-02', status: cascadeBroken ? 'BROKEN' : 'ACTIVE' },
-    { from: 'EV-04', to: 'AC-01_03', status: 'ACTIVE' },
-    { from: 'AC-01_03', to: 'ASM-01', status: 'ACTIVE' },
-    { from: 'ASM-01', to: 'DEC-01', status: 'ACTIVE' },
-    { from: 'EV-09', to: 'AC-06', status: 'UNAFFECTED' },
-    { from: 'AC-06', to: 'ASM-06', status: 'UNAFFECTED' },
-    { from: 'ASM-06', to: 'DEC-03', status: 'UNAFFECTED' },
-  ];
-
-  // Dynamically include any user-created decisions AND their full 4-layer typed subgraph
-  for (const extra of wsDecisions) {
-    if (extra.id === 'DEC-01' || extra.id === 'DEC-02' || extra.id === 'DEC-03') continue;
-    nodes.push({
-      id: extra.id,
-      type: 'DECISION',
-      label: extra.shortTitle,
-      status: extra.status,
-      detail: `₹${extra.budget.toLocaleString('en-IN')} budget exposure`,
-      budget: extra.budget,
+      label: dec.shortTitle,
+      status: dec.status,
+      detail: `₹${dec.budget.toLocaleString('en-IN')} · ${dec.timeline}`,
+      budget: dec.budget,
     });
-    if (extra.dependentOn && nodes.some((n) => n.id === extra.dependentOn)) {
-      edges.push({
-        from: extra.dependentOn,
-        to: extra.id,
-        status: extra.status === 'PAUSED' ? 'BROKEN' : 'ACTIVE',
+
+    if (dec.dependentOn) {
+      dynEdges.push({
+        from: dec.dependentOn,
+        to: dec.id,
+        status: dec.status === 'PAUSED' ? 'BROKEN' : 'ACTIVE',
       });
     }
-    for (const asm of extra.assumptions) {
-      if (!nodes.some((n) => n.id === asm.id)) {
-        nodes.push({
-          id: asm.id,
-          type: 'ASSUMPTION',
-          label: asm.title.slice(0, 56),
-          status: asm.status,
-          detail: asm.detail,
-        });
-      }
-      edges.push({
+
+    for (const asm of dec.assumptions) {
+      addNode({
+        id: asm.id,
+        type: 'ASSUMPTION',
+        label: asm.title.slice(0, 56),
+        status: asm.status,
+        detail: asm.detail,
+      });
+      dynEdges.push({
         from: asm.id,
-        to: extra.id,
+        to: dec.id,
         status: asm.status === 'AT RISK' ? 'BROKEN' : 'ACTIVE',
       });
     }
-    for (const ac of extra.acceptanceCriteria) {
-      if (!nodes.some((n) => n.id === ac.id)) {
-        nodes.push({
-          id: ac.id,
-          type: 'CRITERION',
-          label: ac.label.slice(0, 56),
-          status: `${ac.status} (${ac.currentCount}/${ac.requiredCount})`,
-          detail: ac.causalSummary,
-        });
-      }
-      const linkedAsms = extra.assumptions.filter((asm) => textReferencesId(asm.detail, ac.id));
-      if (linkedAsms.length > 0) {
-        for (const asm of linkedAsms) {
-          edges.push({ from: ac.id, to: asm.id, status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE' });
+
+    for (const ac of dec.acceptanceCriteria) {
+      addNode({
+        id: ac.id,
+        type: 'CRITERION',
+        label: ac.label.slice(0, 56),
+        status: `${ac.status} (${ac.currentCount}/${ac.requiredCount})`,
+        detail: ac.causalSummary,
+      });
+
+      const linkedAssumptions = dec.assumptions.filter((asm) => textReferencesId(asm.detail, ac.id));
+      if (linkedAssumptions.length > 0) {
+        for (const asm of linkedAssumptions) {
+          dynEdges.push({
+            from: ac.id,
+            to: asm.id,
+            status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE',
+          });
         }
       } else {
-        edges.push({ from: ac.id, to: extra.id, status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE' });
+        dynEdges.push({
+          from: ac.id,
+          to: dec.id,
+          status: ac.status === 'FAIL' ? 'BROKEN' : 'ACTIVE',
+        });
       }
     }
-    for (const ev of extra.evidence) {
+
+    for (const ev of dec.evidence) {
       const isExpired = Boolean(ev.expiresAt && new Date(ev.expiresAt).getTime() <= nowMs);
       const effStatus = isExpired && ev.status === 'VERIFIED' ? 'EXPIRED' : ev.status;
-      if (!nodes.some((n) => n.id === ev.id)) {
-        nodes.push({
-          id: ev.id,
-          type: 'EVIDENCE',
-          label: ev.title.slice(0, 56),
-          status: effStatus,
-          detail: ev.quote.slice(0, 140),
-          expiresAt: ev.expiresAt,
-        });
-      }
-      const linkedAcs = extra.acceptanceCriteria.filter((ac) => matchesCriterionToken(ev.affects, ac.id));
-      if (linkedAcs.length > 0) {
-        for (const ac of linkedAcs) {
-          edges.push({ from: ev.id, to: ac.id, status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN' });
+      addNode({
+        id: ev.id,
+        type: 'EVIDENCE',
+        label: ev.title.slice(0, 56),
+        status: effStatus,
+        detail: ev.quote.slice(0, 140),
+        expiresAt: ev.expiresAt,
+      });
+
+      const matchedCriteria = dec.acceptanceCriteria.filter((ac) => matchesCriterionToken(ev.affects, ac.id));
+      if (matchedCriteria.length > 0) {
+        for (const ac of matchedCriteria) {
+          dynEdges.push({
+            from: ev.id,
+            to: ac.id,
+            status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN',
+          });
         }
       } else {
-        edges.push({ from: ev.id, to: extra.id, status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN' });
+        dynEdges.push({
+          from: ev.id,
+          to: dec.id,
+          status: effStatus === 'VERIFIED' ? 'ACTIVE' : 'BROKEN',
+        });
       }
     }
   }
 
-  const evaluation = evaluateGraphRegression(nodes, edges, {
-    nowMs,
-    previouslyApprovedDecisionIds: ['DEC-01', 'DEC-02'],
-  });
-
-  const liveHash = crypto
-    .createHash('sha256')
-    .update(JSON.stringify(nodes.map((n) => `${n.id}:${n.status}`)))
-    .digest('hex');
-
-  const snapshots = [
-    {
-      version: 'v1.2' as const,
-      timestamp: '2026-12-14 14:20 IST',
-      description: 'All 3 pilot commitments verified. DEC-01 & DEC-02 approved for build.',
-      hash: crypto.createHash('sha256').update('v1.2-snapshot-valid').digest('hex'),
-    },
-    {
-      version: 'v1.3' as const,
-      timestamp: '2026-12-16 05:42 IST',
-      description: cascadeBroken
-        ? 'DentCare Clinic withdrew. Regression cascade reopened DEC-01 & paused DEC-02.'
-        : 'Pilot criteria restored via verified evidence. Dependent branches cleared.',
-      hash: liveHash,
-    },
-  ];
-
-  return { nodes, edges, snapshots, evaluation };
+  const evaluation = evaluateGraphRegression(dynNodes, dynEdges, { nowMs });
+  return {
+    nodes: dynNodes, edges: dynEdges, evaluation,
+    snapshots: history.map(({ version, timestamp, description, hash }) => ({ version, timestamp, description, hash })),
+  };
 }
 
 export function evaluateRegressionEngine(
-  version: 'v1.2' | 'v1.3' = 'v1.3',
+  version: string = 'v1.3',
   nowMs = Date.now(),
   workspaceId = 'ws-dental-demo-01'
 ): RegressionEvaluationResult {
@@ -757,7 +465,7 @@ export function simulatePreCommitmentRegression(
         targetDec.acceptanceCriteria.length > 0 &&
         targetDec.acceptanceCriteria.every((c) => c.status === 'PASS');
       if (anyFail) targetDec.status = 'REVALIDATION';
-      else if (allPass) targetDec.status = 'APPROVED';
+      else if (allPass) targetDec.status = 'NEEDS REVIEW';
 
       for (const asm of targetDec.assumptions) {
         const linked = targetDec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
@@ -787,14 +495,16 @@ export function simulatePreCommitmentRegression(
       targetDec.status = targetDec.acceptanceCriteria.some((c) => c.status === 'FAIL')
         ? 'REVALIDATION'
         : targetDec.acceptanceCriteria.every((c) => c.status === 'PASS')
-          ? 'APPROVED'
+          ? 'NEEDS REVIEW'
           : targetDec.status;
       propagateDecisionCascade(fakeDb, targetDec);
       mutationsApplied++;
     } else if (mut.targetType === 'DECISION') {
       const targetDec = simulatedDecisions.find((d) => d.id === mut.targetId);
       if (!targetDec) continue;
-      targetDec.status = mut.simulatedStatus.toUpperCase() as StoredDecision['status'];
+      const requested = mut.simulatedStatus.toUpperCase();
+      if (!['PAUSED', 'REVALIDATION', 'DEFERRED', 'REJECTED', 'NEEDS REVIEW'].includes(requested)) continue;
+      targetDec.status = requested as StoredDecision['status'];
       propagateDecisionCascade(fakeDb, targetDec);
       mutationsApplied++;
     }
@@ -1149,6 +859,8 @@ export function runAutonomousExpiryMonitor(
         if (anyFail) {
           dec.status = 'REVALIDATION';
           reopenedSet.add(dec.id);
+        } else if (dec.status === 'APPROVED') {
+          dec.status = 'NEEDS REVIEW';
         }
         for (const asm of dec.assumptions) {
           const linked = dec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
@@ -1171,31 +883,6 @@ export function runAutonomousExpiryMonitor(
           }
         }
 
-        const hash = crypto
-          .createHash('sha256')
-          .update(
-            JSON.stringify(
-              db.decisions
-                .filter((d) => d.workspaceId === dec.workspaceId)
-                .map((d) => `${d.id}:${d.status}:${d.acceptanceCriteria.map((c) => `${c.id}=${c.currentCount}/${c.requiredCount}`).join(',')}`)
-            )
-          )
-          .digest('hex');
-
-        snapshotHashes.push(hash);
-        db.graphSnapshots.unshift({
-          id: `GSNAP-${nowMs}-${Math.floor(Math.random() * 1000)}`,
-          workspaceId: dec.workspaceId,
-          version: `rev-${db.graphSnapshots.length + 1}`,
-          timestamp: new Date(nowMs).toISOString(),
-          description: `Autonomous expiry sweep reopened ${dec.id} after evidence expiration`,
-          hash,
-          affectedDecisions: Array.from(new Set([dec.id, ...pausedSet])),
-          unaffectedDecisions: db.decisions
-            .filter((d) => d.workspaceId === dec.workspaceId && d.id !== dec.id && !pausedSet.has(d.id))
-            .map((d) => d.id),
-        });
-
         db.auditEvents.unshift({
           id: `AUD-${nowMs}-${Math.floor(Math.random() * 1000)}`,
           workspaceId: dec.workspaceId,
@@ -1214,6 +901,10 @@ export function runAutonomousExpiryMonitor(
     }
   });
 
+  for (const id of affectedWorkspaces) {
+    const latest = dbInstance.getDb().graphSnapshots.find(s => s.workspaceId === id && s.decisions);
+    if (latest) snapshotHashes.push(latest.hash);
+  }
   const allWsDecisions = dbInstance
     .getDb()
     .decisions.filter((d) => !workspaceId || d.workspaceId === workspaceId);

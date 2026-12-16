@@ -850,7 +850,7 @@ export const ExperimentLabView: React.FC = () => {
                           <span className="font-mono text-[10.5px] font-semibold text-primary">
                             {evt.title} · {evt.timestamp}
                           </span>
-                          <span className="font-body text-[12px] text-text-secondary">
+                          <span className="font-body text-[12px] text-text-secondary wrap-anywhere">
                             {evt.meta}
                           </span>
                         </li>

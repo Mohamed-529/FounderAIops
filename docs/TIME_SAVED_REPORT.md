@@ -1,19 +1,14 @@
 # Time-Saved, Efficiency & Runtime Cost Report — FounderOps
 
-## Measurement Methodology (Radical Honesty)
+## Interpretation
 
-Every metric below is directly measured from live runs on this codebase using Node `perf_hooks` and actual Gemini API token usage metadata. We explicitly distinguish:
-- **Directly measured automated system latencies & live Gemini token counts**
-- **Structural workflow step reduction** (12 manual founder operations vs. 2 mandatory human judgment gates)
-- We **do not** fabricate human-subject stopwatch timings or unmeasured survey savings.
-
----
+No controlled human timing study was performed. The 45–90 minute manual baseline is an estimate. Mapping 12 operations to two mandatory judgments gives an illustrative 83.3% step reduction. Founders still collect input, distribute links and review exceptions. The percentage cannot establish hours saved. Model availability, token totals and billing were unverified in Phase 12.1.
 
 ## 1. Workflow Step Reduction (12 Manual Steps -> 2 Human Judgment Gates)
 
 | Workflow Stage | Manual Founder Workflow (Baseline) | FounderOps Workflow | Automated? |
 | :--- | :--- | :--- | :--- |
-| 1. Structure decision assumptions & acceptance criteria | Draft manually in doc/spreadsheet | Live Gemini structured extraction (`455` tokens, `12.3 s`) | Automated (Human reviews) |
+| 1. Structure decision assumptions & acceptance criteria | Draft manually in doc/spreadsheet | Configured Gemini structured extraction (`455` tokens, `12.3 s`) | Automated (Human reviews) |
 | 2. Verify quote provenance against raw transcript | Manually `Ctrl+F` across notes/URLs | Exact character-offset verifier (`< 1 ms`, `0%` fabrication) | Automated |
 | 3. Screen transcript for prompt injection / hedging / contradiction | Manual reading & triage | Hybrid 4-class guard (`0` AI calls on deterministic hits; `1.2 s` live Gemini fallback) | Automated |
 | 4. Recompute acceptance criterion pass/fail threshold | Manual tally update | Deterministic threshold engine (`< 1 ms`) | Automated |
@@ -23,7 +18,7 @@ Every metric below is directly measured from live runs on this codebase using No
 | 8. Capture immutable before/after audit snapshots | Manually save dated copies/exports | SHA-256 versioned graph snapshots (`v1.2 -> v1.3`) | Automated |
 | 9. Draft targeted revalidation experiment for missing evidence | Write interview script & criteria manually | Auto-generated targeted revalidation draft (`EXP-05`) | Automated |
 | 10. **Approve & launch external outreach** | Founder signs off & sends links | **Mandatory Founder Version-Bound Approval Gate** | **Human Gate #1** |
-| 11. Run adaptive interview & map completed/withdrawn evidence back to DAG | Conduct, transcribe, manually update tracker | Live Gemini adaptive interview (`4.5 s`) + automatic DAG sync | Automated |
+| 11. Run adaptive interview & map completed/withdrawn evidence back to DAG | Conduct, transcribe, manually update tracker | Configured Gemini adaptive interview (`4.5 s`) + automatic DAG sync | Automated |
 | 12. **Final decision judgment / override sign-off** | Founder makes final capital commitment call | **Mandatory Founder Version-Bound Judgment Gate** | **Human Gate #2** |
 
 - **Manual Operational Steps Automated**: **10 of 12 discrete steps (`83.3%` step reduction)**
@@ -31,20 +26,20 @@ Every metric below is directly measured from live runs on this codebase using No
 
 ---
 
-## 2. Directly Measured System Latencies
+## 2. Historical system latencies reported by prior runs, unverified here
 
 | Operation | Measured Latency | Sample / Source |
 | :--- | :--- | :--- |
 | Deterministic provenance verification (`verifyProvenance`) | `0.002 ms` median | `npm run benchmark` (`n = 30`) |
 | Deterministic rule & DAG regression cascade (in-process) | `0.129 ms` median | `npm run benchmark` (`n = 12`) |
 | Full HTTP evidence withdrawal -> cascade -> snapshot persist | `6.6 ms` | Phase 10 live HTTP E2E |
-| Live Gemini Decision Extraction (`gemini-3.5-flash-lite`) | `12,284.8 ms` | Phase 10 live HTTP E2E |
-| Live Gemini Hybrid Evidence Classify (`gemini-3.5-flash-lite`) | `1,213.3 ms` (single E2E) / `2,132.5 ms` median (`n = 20` AI calls) | Phase 10 live HTTP E2E & Fresh Blind Set #2 |
-| Live Gemini Adaptive Public Interview Follow-Up | `4,468.1 ms` | Phase 10 live HTTP E2E |
+| Configured Gemini Decision Extraction (`gemini-3.5-flash-lite`) | `12,284.8 ms` | Phase 10 live HTTP E2E |
+| Configured Gemini Hybrid Evidence Classify (`gemini-3.5-flash-lite`) | `1,213.3 ms` (single E2E) / `2,132.5 ms` median (`n = 20` AI calls) | Phase 10 live HTTP E2E & Fresh Blind Set #2 |
+| Configured Gemini Adaptive Public Interview Follow-Up | `4,468.1 ms` | Phase 10 live HTTP E2E |
 
 ---
 
-## 3. Measured Live Gemini Calls, Tokens & Runtime Cost
+## 3. Historical Gemini telemetry claims, unverified here
 
 ### A. Complete 8-Step Live End-to-End Decision Lifecycle
 | Step | Model | Live AI Calls | Input Tokens | Output Tokens | Total Tokens | Cost (USD) |
@@ -58,6 +53,6 @@ Every metric below is directly measured from live runs on this codebase using No
 
 ### B. Fresh Untouched Cross-Vertical Blind Evaluation (`n = 28`, Hybrid 4-Class)
 - **Deterministic Bypass (0 AI calls)**: `8 / 28` samples (`28.6%` handled in `< 1 ms` with zero API calls)
-- **Live Gemini Fallback Calls**: `20 / 28` samples
+- **Configured Gemini Fallback Calls**: `20 / 28` samples
 - **Exact Measured Tokens**: `4,092` input + `1,101` output = **`5,193` total tokens** (`~260` tokens/call)
-- **Total Paid Runtime Cost**: **`$0.00`** (official Google AI Studio free tier for `gemini-3.5-flash-lite`)
+- **Current cost** unknown. Prior estimates assume free-tier eligibility.

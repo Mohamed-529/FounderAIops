@@ -46,6 +46,7 @@ import {
   abandonInterviewSession,
   resumeInterviewSession,
   propagateDecisionCascade,
+  escalateContradiction,
   ensureRevalidationExperimentDraft,
   matchesCriterionToken,
   textReferencesId,
@@ -135,7 +136,7 @@ function applyEvidenceDeltaAndCascade(
   if (anyFail) {
     dec.status = 'REVALIDATION';
   } else if (allPass) {
-    dec.status = 'APPROVED';
+    dec.status = 'NEEDS REVIEW';
   }
 
   for (const asm of dec.assumptions) {
@@ -152,22 +153,6 @@ function applyEvidenceDeltaAndCascade(
   dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
   propagateDecisionCascade(db, dec);
 
-  const graphAfter = computeDependencyGraph('v1.3', Date.now(), dec.workspaceId);
-  const snapshotHash = crypto
-    .createHash('sha256')
-    .update(JSON.stringify({ nodes: graphAfter.nodes, edges: graphAfter.edges }))
-    .digest('hex');
-
-  db.graphSnapshots.unshift({
-    id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    workspaceId: dec.workspaceId,
-    version: `rev-${db.graphSnapshots.length + 1}`,
-    timestamp: new Date().toISOString(),
-    description: `Graph re-evaluated after evidence update on ${dec.id} (${dec.status})`,
-    hash: snapshotHash,
-    affectedDecisions: graphAfter.evaluation.affectedDecisions,
-    unaffectedDecisions: graphAfter.evaluation.unaffectedDecisions,
-  });
 }
 
 export function createApiApp(options?: ApiAppOptions): express.Express {
@@ -393,6 +378,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   app.post('/api/v1/workspace/reset', requireAuth, (req: AuthenticatedRequest, res) => {
     const workspaceId = req.workspaceId!;
+    if (process.env.NODE_ENV === 'production' || dbInstance.getStorageStatus().mongoConnected || !req.auth?.demoMode || req.auth.role !== 'founder' ||
+        !dbInstance.getDb().workspaces.some(w => w.workspaceId === workspaceId && w.isDemoScenario)) {
+      res.status(403).json({ error: 'Reset limited to local demo founders.' });
+      return;
+    }
     dbInstance.resetWorkspace(workspaceId);
     broadcastSseEvent('WORKSPACE_RESET', { workspaceId }, workspaceId);
     res.json({ success: true, workspaceId });
@@ -421,7 +411,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     if (idempotencyKey) {
       const prior = dbInstance
         .getDb()
-        .auditEvents.find((a) => a.workspaceId === workspaceId && a.idempotencyKey === idempotencyKey);
+        .auditEvents.find((a) => a.workspaceId === workspaceId && a.action === 'DECISION_CREATED' && a.idempotencyKey === idempotencyKey);
       if (prior?.responseSnapshot) {
         res.status(200).json({ ...prior.responseSnapshot, idempotentReplay: true });
         return;
@@ -498,7 +488,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         timestamp: new Date().toISOString(),
         actor: actorName,
         idempotencyKey,
-        responseSnapshot: responseBody,
+        responseSnapshot: structuredClone(responseBody),
       });
     });
 
@@ -592,27 +582,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
       if (isSupporting) {
         applyEvidenceDeltaAndCascade(d, dec, affects, false, true);
-      } else {
-        // Contradictory/ambiguous evidence still persists a snapshot and ensures affected criteria stay unapproved
-        const wsDecisions = d.decisions.filter((x) => x.workspaceId === workspaceId);
-        const snapHash = crypto
-          .createHash('sha256')
-          .update(
-            JSON.stringify(
-              wsDecisions.map((x) => `${x.id}:${x.status}:${x.evidence.map((e) => `${e.id}=${e.status}`).join(',')}`)
-            )
-          )
-          .digest('hex');
-        d.graphSnapshots.unshift({
-          id: `GSNAP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          workspaceId,
-          version: `rev-${d.graphSnapshots.length + 1}`,
-          timestamp: new Date().toISOString(),
-          description: `Ingested ${classification.classification} evidence ${evidenceId} on ${dec.id}`,
-          hash: snapHash,
-          affectedDecisions: [dec.id],
-          unaffectedDecisions: wsDecisions.filter((x) => x.id !== dec.id).map((x) => x.id),
-        });
+      } else if (classification.classification === 'CONTRADICTORY') {
+        escalateContradiction(d, dec, affects);
+      } else if (dec.status === 'APPROVED') {
+        dec.status = 'NEEDS REVIEW';
+        propagateDecisionCascade(d, dec);
       }
 
       nextDecisionHash = computeDecisionVersionHash(dec);
@@ -890,6 +864,10 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   app.post('/api/v1/decisions/:id/judgment', requireAuth, (req: AuthenticatedRequest, res) => {
     const { id } = req.params;
+    if (req.auth?.role !== 'founder') {
+      res.status(403).json({ error: 'Founder judgment required.' });
+      return;
+    }
     const parsed = FounderJudgmentSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid founder judgment.' });
@@ -907,16 +885,6 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const idempotencyKey =
       typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : undefined;
 
-    if (idempotencyKey) {
-      const prior = dbInstance
-        .getDb()
-        .auditEvents.find((a) => a.workspaceId === workspaceId && a.idempotencyKey === idempotencyKey);
-      if (prior?.responseSnapshot) {
-        res.status(200).json({ ...prior.responseSnapshot, idempotentReplay: true });
-        return;
-      }
-    }
-
     const currentDecision = dbInstance
       .getDb()
       .decisions.find((item) => item.id === id && item.workspaceId === workspaceId);
@@ -931,11 +899,38 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     {
       const actualHash = computeDecisionVersionHash(currentDecision);
+      if (idempotencyKey) {
+        const prior = dbInstance.getDb().auditEvents.find(a => a.workspaceId === workspaceId &&
+          a.action === 'FOUNDER_JUDGMENT_RECORDED' && a.idempotencyKey === idempotencyKey);
+        if (prior) {
+          if (prior.responseSnapshot?.versionHash === actualHash && prior.responseSnapshot?.decisionId === id &&
+              prior.responseSnapshot?.actionType === actionType && currentDecision.judgmentRecord?.reviewedHash === expectedVersionHash) {
+            res.json({ ...prior.responseSnapshot, idempotentReplay: true });
+          } else {
+            res.status(409).json({ error: 'Judgment key already used for a different version or action.' });
+          }
+          return;
+        }
+      }
       if (actualHash !== expectedVersionHash) {
         res.status(409).json({
           error: 'STALE_VERSION_PRECONDITION: Stale approval rejected because decision state changed.',
           currentVersionHash: actualHash,
         });
+        return;
+      }
+    }
+
+    if (actionType === 'approve') {
+      const parent = currentDecision.dependentOn;
+      const criteria = currentDecision.acceptanceCriteria;
+      const blocked = !criteria.length || criteria.some(c => c.status !== 'PASS' || c.currentCount < c.requiredCount)
+        || currentDecision.evidence.some(e => e.status === 'DISPUTED' ||
+          (e.accepted && e.expiresAt && !(Date.parse(e.expiresAt) > Date.now())))
+        || (parent && !dbInstance.getDb().decisions.some(d => d.workspaceId === workspaceId &&
+          d.id === parent && d.status === 'APPROVED'));
+      if (blocked || revisedBudget !== undefined || revisedTimeline !== undefined) {
+        res.status(409).json({ error: 'Resolve open evidence, dependencies and revisions before approval.' });
         return;
       }
     }
@@ -948,7 +943,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       const dec = d.decisions.find((item) => item.id === id && item.workspaceId === workspaceId);
       if (!dec) return;
 
-      const statusVal =
+      const statusVal = actionType === 'approve' ? 'APPROVED' :
         actionType === 'defer'
           ? 'DEFERRED'
           : actionType === 'reject'
@@ -963,7 +958,9 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       if (revisedTimeline) dec.timeline = revisedTimeline;
       dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
       dec.judgmentRecord = {
-        action:
+        reviewedHash: expectedVersionHash,
+        judgmentId: crypto.randomUUID(),
+        action: actionType === 'approve' ? 'Commitment approved' :
           actionType === 'defer'
             ? 'Deferred until revalidated'
             : actionType === 'revise'
@@ -993,7 +990,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         timestamp: new Date().toISOString(),
       });
 
-      const responseBody = { success: true, decisionId: id, status: dec.status, snapshotHash, versionHash: nextVersionHash };
+      const responseBody = { success: true, actionType, decisionId: id, status: dec.status, snapshotHash, versionHash: nextVersionHash };
       d.auditEvents.unshift({
         id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         workspaceId,
@@ -1002,7 +999,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         timestamp: new Date().toISOString(),
         actor: actorName,
         idempotencyKey,
-        responseSnapshot: responseBody,
+        responseSnapshot: structuredClone(responseBody),
       });
     });
 
@@ -1086,14 +1083,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
   });
 
   app.get('/api/v1/monitor/graph', requireAuth, (req: AuthenticatedRequest, res) => {
-    const versionParam = req.query.version === 'v1.2' ? 'v1.2' : 'v1.3';
+    const versionParam = typeof req.query.version === 'string' ? req.query.version : 'v1.3';
     const workspaceId = req.workspaceId!;
     try {
       const graph = computeDependencyGraph(versionParam, Date.now(), workspaceId);
-      const persistedSnapshots = dbInstance
-        .getDb()
-        .graphSnapshots.filter((s) => s.workspaceId === workspaceId)
-        .slice(0, 20);
+      const persistedSnapshots = graph.snapshots;
       res.json({ ...graph, persistedSnapshots });
     } catch (err: unknown) {
       res.status(409).json({
@@ -1120,13 +1114,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   // Autonomous Monitoring & Evidence Expiry Sweeper (triggers regression without manual recalculation)
   app.post('/api/v1/monitor/sweep', requireAuth, (req: AuthenticatedRequest, res) => {
-    const nowIso = typeof req.body?.nowIso === 'string' ? req.body.nowIso : undefined;
-    const nowMs = nowIso ? new Date(nowIso).getTime() : Date.now();
-    if (Number.isNaN(nowMs)) {
-      res.status(400).json({ error: 'Invalid nowIso timestamp.' });
-      return;
-    }
-    const result = runAutonomousExpiryMonitor(req.workspaceId!, nowMs);
+    // Future timestamps belong to non-persisting simulation only.
+    const result = runAutonomousExpiryMonitor(req.workspaceId!);
     if (result.reopenedDecisions.length > 0) {
       broadcastSseEvent('AUTONOMOUS_EXPIRY_REGRESSION', { ...result }, req.workspaceId!);
     }
@@ -1200,6 +1189,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
       const isNowActive = ev.status === 'VERIFIED' && ev.accepted;
       applyEvidenceDeltaAndCascade(d, dec, ev.affects, wasActive, isNowActive);
+      if (resolution === 'CONFIRM_CONTRADICTORY') escalateContradiction(d, dec, ev.affects);
       nextHash = computeDecisionVersionHash(dec);
       nextDecisionStatus = dec.status;
 
@@ -1420,6 +1410,10 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   // Experiment Launch with Version-Bound Founder Approval & Dynamic Share URL
   app.post('/api/v1/experiments/:id/launch', requireAuth, (req: AuthenticatedRequest, res) => {
+    if (req.auth?.role !== 'founder') {
+      res.status(403).json({ error: 'Founder approval required.' });
+      return;
+    }
     const expId = req.params.id;
     const parsed = LaunchExperimentSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -1440,7 +1434,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     if (idempotencyKey) {
       const prior = dbInstance
         .getDb()
-        .auditEvents.find((a) => a.workspaceId === workspaceId && a.idempotencyKey === idempotencyKey);
+        .auditEvents.find((a) => a.workspaceId === workspaceId && a.action === 'EXPERIMENT_LAUNCHED' && a.idempotencyKey === idempotencyKey);
       if (prior?.responseSnapshot) {
         res.status(200).json({ ...prior.responseSnapshot, idempotentReplay: true });
         return;
@@ -1504,7 +1498,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         timestamp: new Date().toISOString(),
         actor: approvedActor,
         idempotencyKey,
-        responseSnapshot: responseBody,
+        responseSnapshot: structuredClone(responseBody),
       });
     });
 

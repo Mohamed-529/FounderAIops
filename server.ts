@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { dbInstance } from './src/backend/persistence.ts';
 import { createApiApp } from './src/backend/app.ts';
 import { assertProductionReadyOrThrow } from './src/backend/env.ts';
-import { runAutonomousExpiryMonitor } from './src/backend/regression.ts';
+import { runWorkerTick } from './src/backend/worker.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,15 +17,9 @@ async function startServer() {
   const storageStatus = await dbInstance.initMongoStorage();
   // Fail closed in production if required secrets or MongoDB Atlas are unavailable
   assertProductionReadyOrThrow(storageStatus);
-  dbInstance.getDb();
-
-  // Startup durability recovery: recover stale running jobs after crash/restart
-  dbInstance.recoverStaleRunningJobs();
-
-  // Autonomous background regression monitor: detects expired evidence without manual recalculation
-  runAutonomousExpiryMonitor();
+  await runWorkerTick();
   const monitorTimer = setInterval(() => {
-    runAutonomousExpiryMonitor();
+    void runWorkerTick().catch(() => console.error('Background job tick failed'));
   }, 60_000);
   monitorTimer.unref();
 
