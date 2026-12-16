@@ -85,13 +85,15 @@ function formatFullTimestamp(): string {
 }
 
 export function formatINR(amount: number): string {
-  return '₹' + amount.toLocaleString('en-IN');
+  const safe = typeof amount === 'number' && Number.isFinite(amount) ? amount : 0;
+  return '₹' + safe.toLocaleString('en-IN');
 }
 
 function parseINR(str: string): number {
-  const digits = str.replace(/[^\d]/g, '');
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 100000;
+  const sanitized = str.replace(/[^\d.,]/g, '').replace(/,/g, '');
+  const parsed = Number(sanitized);
+  if (!Number.isFinite(parsed) || sanitized.trim() === '') return 100000;
+  return Math.max(0, Math.round(parsed));
 }
 
 function parseRouteFromPathname(pathname: string): { screen: ScreenView; interviewToken?: string } {
@@ -219,9 +221,15 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const exps = await expRes.json();
         const audits = audRes.ok ? await audRes.json() : [];
 
-        if (Array.isArray(decs) && decs.length > 0) setDecisions(decs);
-        if (Array.isArray(exps) && exps.length > 0) setExperiments(exps);
-        if (Array.isArray(audits) && audits.length > 0) {
+        if (Array.isArray(decs)) {
+          setDecisions(decs);
+          setSelectedDecisionId((cur) => (decs.some((d: Decision) => d.id === cur) ? cur : (decs[0]?.id ?? '')));
+        }
+        if (Array.isArray(exps)) {
+          setExperiments(exps);
+          setSelectedExperimentId((cur) => (exps.some((e: Experiment) => e.id === cur) ? cur : (exps[0]?.id ?? '')));
+        }
+        if (Array.isArray(audits)) {
           setActivity(
             audits.map((a: any, idx: number) => ({
               id: a.id ? `${a.id}-${idx}` : `ACT-${idx}-${Date.now()}`,
@@ -562,7 +570,15 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const createDecisionFromDraft = useCallback(
     (input: NewDecisionInput, draft: ExtractedDecisionDraft): string => {
-      const nextNum = decisions.length + 1;
+      let maxNum = 0;
+      for (const dec of decisions) {
+        const match = /^DEC-(\d+)$/i.exec(dec.id);
+        if (match) {
+          const val = Number(match[1]);
+          if (Number.isFinite(val) && val > maxNum) maxNum = val;
+        }
+      }
+      const nextNum = Math.max(maxNum + 1, decisions.length + 1);
       const newId = `DEC-${String(nextNum).padStart(2, '0')}`;
       const ts = formatFullTimestamp();
       const budgetAmount = parseINR(input.budget);
@@ -608,13 +624,20 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }),
         body: JSON.stringify(newDecision),
       })
-        .then(() => refreshFromBackend())
+        .then(async (res) => {
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            setApiError(errData.error || 'Failed to persist new decision to backend.');
+            return;
+          }
+          await refreshFromBackend();
+        })
         .catch(() => setApiError('Failed to persist new decision to backend.'));
 
       setSelectedDecisionId(newId);
       return newId;
     },
-    [decisions.length, getAuthHeaders, refreshFromBackend]
+    [decisions, getAuthHeaders, refreshFromBackend]
   );
 
   const resetDemoData = useCallback(async () => {

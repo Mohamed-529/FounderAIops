@@ -1,26 +1,50 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, CheckCircle2, FileSearch, ShieldAlert, Sparkles } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  FileSearch,
+  FlaskConical,
+  GitFork,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
 import { formatINR, useFounderOps } from '../context/FounderOpsContext';
 import { DecisionStatusBadge } from '../components/StatusBadge';
 import { EvidenceStatus } from '../types';
 
-type WorkspaceTab = 'assessment' | 'evidence' | 'review';
+type LeftWorkspaceTab = 'assessment' | 'review';
+type MobileWorkspacePane = 'assessment' | 'evidence' | 'review';
+
+function matchesCriterionToken(affects: string | undefined, criterionId: string): boolean {
+  if (!affects || !criterionId) return false;
+  return affects
+    .split(/[\s,;|/]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .includes(criterionId);
+}
 
 export const DecisionWorkspaceView: React.FC = () => {
   const {
     decisions,
     selectedDecisionId,
     setSelectedDecisionId,
+    setActiveScreen,
     navigateToExperiment,
     reclassifyEvidence,
     challengeEvidence,
     toggleEvidenceAccepted,
     applyFounderJudgment,
+    authToken,
+    getAuthHeaders,
+    refreshFromBackend,
     apiError,
   } = useFounderOps();
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('assessment');
+  const prefersReduced = useReducedMotion();
+  const [leftTab, setLeftTab] = useState<LeftWorkspaceTab>('assessment');
+  const [mobilePane, setMobilePane] = useState<MobileWorkspacePane>('assessment');
   const [selectedCriterionId, setSelectedCriterionId] = useState<string | null>(null);
   const [highlightedCriterionFilter, setHighlightedCriterionFilter] = useState<string | null>(null);
   const [showOverrideBox, setShowOverrideBox] = useState(false);
@@ -32,8 +56,65 @@ export const DecisionWorkspaceView: React.FC = () => {
   const [challengeNote, setChallengeNote] = useState('');
   const [reclassifyOpenId, setReclassifyOpenId] = useState<string | null>(null);
 
-  const selectedDecision =
-    decisions.find((d) => d.id === selectedDecisionId) ?? decisions[0];
+  const [disagreements, setDisagreements] = useState<
+    Array<{
+      decisionId: string;
+      decisionTitle: string;
+      decisionBudget: number;
+      decisionVersionHash: string;
+      evidenceId: string;
+      evidenceTitle: string;
+      evidenceStatus: string;
+      severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+      disagreementReason: string;
+    }>
+  >([]);
+  const [disagreementReason, setDisagreementReason] = useState<Record<string, string>>({});
+  const [disagreementBusyId, setDisagreementBusyId] = useState<string | null>(null);
+
+  const [falsificationReport, setFalsificationReport] = useState<{
+    decisionId: string;
+    totalExposedBudget: number;
+    singlePointOfFailureEvidence: Array<{
+      evidenceId: string;
+      criterionId: string;
+      impactSummary: string;
+      cascadingBudgetAtRisk: number;
+    }>;
+    adversarialTests: Array<{
+      assumptionId: string;
+      assumptionTitle: string;
+      currentStatus: string;
+      falsificationCondition: string;
+      adversarialProbeQuestion: string;
+    }>;
+  } | null>(null);
+  const [falsificationLoading, setFalsificationLoading] = useState(false);
+
+  const [whatIfResult, setWhatIfResult] = useState<{
+    persistedStateMutated: boolean;
+    deltaBudgetAtRisk: number;
+    simulatedAffectedDecisions: string[];
+    preservedUnaffectedDecisions: string[];
+  } | null>(null);
+  const [whatIfLoading, setWhatIfLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isXlDesktop, setIsXlDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1280px)').matches
+      : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const update = () => setIsXlDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const selectedDecision = decisions.find((d) => d.id === selectedDecisionId) ?? decisions[0];
 
   useEffect(() => {
     setSelectedCriterionId(null);
@@ -42,7 +123,146 @@ export const DecisionWorkspaceView: React.FC = () => {
     setShowReviseBox(false);
     setChallengeTargetId(null);
     setReclassifyOpenId(null);
-  }, [selectedDecision.id]);
+    setFalsificationReport(null);
+    setWhatIfResult(null);
+    setActionError(null);
+  }, [selectedDecision?.id]);
+
+  useEffect(() => {
+    if (!authToken) return;
+    let active = true;
+    const loadDisagreements = async () => {
+      try {
+        const res = await fetch('/api/v1/disagreements', {
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.items)) {
+          setDisagreements(data.items);
+        }
+      } catch {
+        // Non-fatal background sync
+      }
+    };
+    void loadDisagreements();
+    return () => {
+      active = false;
+    };
+  }, [decisions, authToken, getAuthHeaders]);
+
+  if (!selectedDecision) {
+    return (
+      <main className="flex-1 p-6 max-w-4xl mx-auto">
+        <div className="bg-surface border border-border rounded-xl p-8 text-center">
+          <h2 className="font-headline text-[16px] font-semibold text-text-primary">
+            No commitments in this workspace yet
+          </h2>
+          <p className="font-body text-[13px] text-text-secondary mt-1">
+            Use New decision in the top bar to extract assumptions and deterministic acceptance rules.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  const handleResolveDisagreement = async (
+    decisionId: string,
+    evidenceId: string,
+    versionHash: string,
+    resolution: 'CONFIRM_SUPPORTING' | 'CONFIRM_CONTRADICTORY' | 'KEEP_AMBIGUOUS'
+  ) => {
+    const key = `${decisionId}:${evidenceId}`;
+    const reason = (disagreementReason[key] || '').trim();
+    if (!reason) return;
+    setDisagreementBusyId(key);
+    setActionError(null);
+    try {
+      const res = await fetch(
+        `/api/v1/disagreements/${encodeURIComponent(decisionId)}/${encodeURIComponent(evidenceId)}/resolve`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ resolution, reason, expectedVersionHash: versionHash }),
+        }
+      );
+      if (res.ok) {
+        setDisagreementReason((prev) => ({ ...prev, [key]: '' }));
+        await refreshFromBackend();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setActionError(errData.error || 'Failed to resolve disagreement item.');
+        if (res.status === 409) await refreshFromBackend();
+      }
+    } catch {
+      setActionError('Network error resolving disagreement item.');
+    } finally {
+      setDisagreementBusyId(null);
+    }
+  };
+
+  const handleRunFalsification = async () => {
+    setFalsificationLoading(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/v1/decisions/${encodeURIComponent(selectedDecision.id)}/falsify`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setFalsificationReport(data);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setActionError(errData.error || 'Failed to run adversarial falsification audit.');
+      }
+    } catch {
+      setActionError('Network error running adversarial falsification audit.');
+    } finally {
+      setFalsificationLoading(false);
+    }
+  };
+
+  const handleSimulateImpact = async () => {
+    const targetEv =
+      selectedDecision.evidence.find((e) => e.status === 'VERIFIED') ??
+      selectedDecision.evidence[0];
+    if (!targetEv) return;
+    setWhatIfLoading(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/v1/monitor/simulate', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          mutations: [
+            {
+              targetType: 'EVIDENCE',
+              decisionId: selectedDecision.id,
+              targetId: targetEv.id,
+              simulatedStatus: 'WITHDRAWN',
+            },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setWhatIfResult({
+          persistedStateMutated: Boolean(data.persistedStateMutated),
+          deltaBudgetAtRisk: Number(data.deltaBudgetAtRisk ?? 0),
+          simulatedAffectedDecisions: data.simulatedAffectedDecisions ?? [],
+          preservedUnaffectedDecisions: data.preservedUnaffectedDecisions ?? [],
+        });
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setActionError(errData.error || 'Failed to simulate what-if impact.');
+      }
+    } catch {
+      setActionError('Network error running what-if simulation.');
+    } finally {
+      setWhatIfLoading(false);
+    }
+  };
 
   const passCount = selectedDecision.acceptanceCriteria.filter((c) => c.status === 'PASS').length;
   const failCount = selectedDecision.acceptanceCriteria.filter((c) => c.status === 'FAIL').length;
@@ -56,8 +276,21 @@ export const DecisionWorkspaceView: React.FC = () => {
     : null;
 
   const matchingEvidenceForSelectedCriterion = selectedCriterion
-    ? selectedDecision.evidence.filter((ev) => ev.affects.includes(selectedCriterion.id))
+    ? selectedDecision.evidence.filter((ev) => matchesCriterionToken(ev.affects, selectedCriterion.id))
     : [];
+
+  const handleSelectCriterion = (criterionId: string) => {
+    setSelectedCriterionId((cur) => {
+      const next = cur === criterionId ? null : criterionId;
+      setHighlightedCriterionFilter(next);
+      return next;
+    });
+  };
+
+  const handleTraceToEvidence = (criterionId: string) => {
+    setHighlightedCriterionFilter(criterionId);
+    setMobilePane('evidence');
+  };
 
   const handleConfirmOverride = () => {
     if (!overrideReason.trim()) return;
@@ -67,9 +300,10 @@ export const DecisionWorkspaceView: React.FC = () => {
   };
 
   const handleConfirmRevise = () => {
-    const parsedBudget = Number(reviseBudget.replace(/[^\d]/g, ''));
+    const sanitizedBudget = reviseBudget.replace(/[^\d.,]/g, '').replace(/,/g, '');
+    const parsedBudget = Math.round(Number(sanitizedBudget));
     applyFounderJudgment(selectedDecision.id, 'revise', {
-      revisedBudget: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : undefined,
+      revisedBudget: sanitizedBudget && Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : undefined,
       revisedTimeline: reviseTimeline.trim() || undefined,
       reason: `Revised scope: ${reviseBudget || formatINR(selectedDecision.budget)} / ${
         reviseTimeline || selectedDecision.timeline
@@ -87,19 +321,13 @@ export const DecisionWorkspaceView: React.FC = () => {
     setChallengeNote('');
   };
 
-  const handleTraceToEvidence = (criterionId: string) => {
-    setHighlightedCriterionFilter(criterionId);
-    setActiveTab('evidence');
-  };
-
-  // Decomposition stage indicators derived strictly from authoritative decision data
   const decompositionStages = [
     {
       step: '01',
       label: 'Commitment',
       detail: `${formatINR(selectedDecision.budget)} · ${selectedDecision.timeline}`,
       done: Boolean(selectedDecision.commitment),
-      accent: 'border-t-primary text-text-primary',
+      accent: 'border-t-primary',
       badge: 'text-primary',
     },
     {
@@ -108,8 +336,8 @@ export const DecisionWorkspaceView: React.FC = () => {
       detail: `${selectedDecision.assumptions.length} falsifiable extracted`,
       done: selectedDecision.assumptions.length > 0,
       accent: selectedDecision.assumptions.some((a) => a.status === 'AT RISK')
-        ? 'border-t-critical text-text-primary'
-        : 'border-t-primary text-text-primary',
+        ? 'border-t-critical'
+        : 'border-t-primary',
       badge: selectedDecision.assumptions.some((a) => a.status === 'AT RISK')
         ? 'text-critical'
         : 'text-primary',
@@ -117,14 +345,19 @@ export const DecisionWorkspaceView: React.FC = () => {
     {
       step: '03',
       label: 'Deterministic Rules',
-      detail: `${passCount}/${selectedDecision.acceptanceCriteria.length} PASS${failCount > 0 ? ` · ${failCount} FAIL` : ''}`,
-      done: failCount === 0 && passCount === selectedDecision.acceptanceCriteria.length && passCount > 0,
+      detail: `${passCount}/${selectedDecision.acceptanceCriteria.length} PASS${
+        failCount > 0 ? ` · ${failCount} FAIL` : ''
+      }`,
+      done:
+        failCount === 0 &&
+        passCount === selectedDecision.acceptanceCriteria.length &&
+        passCount > 0,
       accent:
         failCount > 0
-          ? 'border-t-critical text-text-primary'
+          ? 'border-t-critical'
           : passCount === selectedDecision.acceptanceCriteria.length && passCount > 0
-            ? 'border-t-success text-text-primary'
-            : 'border-t-warning text-text-primary',
+            ? 'border-t-success'
+            : 'border-t-warning',
       badge:
         failCount > 0
           ? 'text-critical'
@@ -134,12 +367,762 @@ export const DecisionWorkspaceView: React.FC = () => {
     },
   ];
 
+  // Dovetail-Inspired Right Split-Pane: Source-Linked Verbatim Evidence Stream
+  const renderEvidencePane = () => (
+    <section
+      aria-label="Source-linked customer evidence"
+      className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4"
+    >
+      <div className="flex items-start justify-between gap-2 pb-3 border-b border-border">
+        <div>
+          <span className="font-mono text-[10px] font-semibold tracking-[0.05em] text-primary uppercase block">
+            Source-Linked Evidence ({selectedDecision.evidence.length})
+          </span>
+          <h3 className="font-headline text-[15px] font-semibold text-text-primary mt-0.5">
+            Verbatim quotes &amp; provenance
+          </h3>
+        </div>
+        {highlightedCriterionFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setHighlightedCriterionFilter(null);
+              setSelectedCriterionId(null);
+            }}
+            className="font-mono text-[11px] font-semibold text-primary underline shrink-0"
+          >
+            Showing all ({selectedDecision.evidence.length})
+          </button>
+        )}
+      </div>
+
+      {highlightedCriterionFilter && (
+        <div className="px-3.5 py-2 rounded-lg bg-primary-container/70 border border-primary/25 flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] text-on-primary-container font-medium">
+            Spotlighting excerpts mapped to {highlightedCriterionFilter}
+          </span>
+          <button
+            type="button"
+            onClick={() => setHighlightedCriterionFilter(null)}
+            className="font-label text-[11px] font-semibold text-primary hover:underline shrink-0"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      {selectedDecision.evidence.length === 0 ? (
+        <div className="p-6 text-center bg-surface-secondary/45 rounded-lg border border-border flex flex-col items-center gap-2">
+          <p className="font-headline text-[14px] font-semibold text-text-primary">
+            No customer evidence recorded yet
+          </p>
+          <p className="font-body text-[12px] text-text-secondary max-w-sm">
+            Approve and run a validation experiment to collect SHA-256 verified participant quotes.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col divide-y divide-border">
+          {selectedDecision.evidence.map((ev) => {
+            const isWithdrawn = ev.status === 'WITHDRAWN';
+            const isDisputed = ev.status === 'DISPUTED';
+            const isHighlighted =
+              highlightedCriterionFilter !== null &&
+              matchesCriterionToken(ev.affects, highlightedCriterionFilter);
+
+            return (
+              <article
+                key={ev.id}
+                className={`py-4 first:pt-1 last:pb-1 flex flex-col gap-2.5 rounded-lg transition-colors ${
+                  isHighlighted ? 'bg-primary-container/25 px-3 -mx-3' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span
+                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                        isWithdrawn
+                          ? 'bg-critical-container text-on-critical-container'
+                          : isDisputed
+                            ? 'bg-warning-container text-on-warning-container'
+                            : 'bg-success-container text-on-success-container'
+                      }`}
+                    >
+                      {ev.status}
+                    </span>
+                    <span className="font-title text-[13px] font-semibold text-text-primary truncate">
+                      {ev.title}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-text-muted tabular-nums break-words">
+                    {ev.affects} · {ev.timestamp}
+                  </span>
+                </div>
+
+                {/* Dovetail-style exact highlighted quotation without border-l-3 stripe */}
+                <blockquote className="p-3.5 bg-surface-secondary/65 border border-border rounded-lg text-[13px] leading-[1.55] text-text-primary">
+                  <mark
+                    className={`rounded px-1 py-0.5 transition-colors ${
+                      isHighlighted
+                        ? isWithdrawn
+                          ? 'bg-critical-container text-on-critical-container'
+                          : 'bg-primary-container text-on-primary-container'
+                        : isWithdrawn
+                          ? 'bg-critical-container/60 text-text-primary'
+                          : 'bg-warning-container/45 text-text-primary'
+                    }`}
+                  >
+                    {ev.quote}
+                  </mark>
+                </blockquote>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-body text-text-secondary truncate">{ev.source}</span>
+                  {ev.versionHash && (
+                    <code className="font-mono text-text-muted">
+                      sha256:{ev.versionHash.substring(0, 12)}
+                    </code>
+                  )}
+                </div>
+
+                {ev.challengeNote && (
+                  <div className="px-3 py-2 rounded-md bg-warning-container/60 border border-warning/25 text-on-warning-container text-[12px]">
+                    <strong>Challenge note:</strong> {ev.challengeNote}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReclassifyOpenId((cur) => (cur === ev.id ? null : ev.id))
+                    }
+                    className="px-2.5 py-1 border border-border rounded-md bg-surface hover:bg-surface-hover text-[11px] font-medium text-text-secondary hover:text-text-primary"
+                  >
+                    Reclassify
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setChallengeTargetId((cur) => (cur === ev.id ? null : ev.id))
+                    }
+                    className="px-2.5 py-1 border border-border rounded-md bg-surface hover:bg-surface-hover text-[11px] font-medium text-text-secondary hover:text-text-primary"
+                  >
+                    Challenge
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isWithdrawn}
+                    title={isWithdrawn ? 'Withdrawn evidence cannot be marked accepted' : undefined}
+                    onClick={() => toggleEvidenceAccepted(selectedDecision.id, ev.id)}
+                    className={`px-2.5 py-1 border border-border rounded-md text-[11px] font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
+                      ev.accepted
+                        ? 'bg-success-container/60 text-on-success-container border-success/30'
+                        : 'bg-surface text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {ev.accepted ? 'Accepted' : 'Mark accepted'}
+                  </button>
+                </div>
+
+                {reclassifyOpenId === ev.id && (
+                  <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-text-secondary">Set status:</span>
+                    {(['VERIFIED', 'WITHDRAWN', 'DISPUTED'] as EvidenceStatus[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => {
+                          reclassifyEvidence(selectedDecision.id, ev.id, st);
+                          setReclassifyOpenId(null);
+                        }}
+                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border ${
+                          ev.status === st
+                            ? 'bg-primary-container text-on-primary-container border-primary/30'
+                            : 'bg-surface hover:bg-surface-secondary text-text-primary border-border'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {challengeTargetId === ev.id && (
+                  <div className="pt-2 flex flex-col gap-1.5">
+                    <label
+                      htmlFor={`challenge-${ev.id}`}
+                      className="text-[11px] font-medium text-text-primary"
+                    >
+                      Record challenge or contradiction
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id={`challenge-${ev.id}`}
+                        type="text"
+                        value={challengeNote}
+                        onChange={(e) => setChallengeNote(e.target.value)}
+                        placeholder="Why does this evidence need verification?"
+                        className="flex-1 rounded-md border border-border px-2.5 py-1.5 text-[12px] text-text-primary bg-surface"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSubmitChallenge(ev.id)}
+                        className="px-3 py-1.5 bg-primary-interaction text-on-primary-interaction rounded-md text-[12px] font-medium"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
+  const renderAssessmentSection = () => (
+    <div className="flex flex-col gap-5">
+      <div className="bg-surface border border-border rounded-xl p-5">
+        <h3 className="font-headline text-[14px] font-semibold text-text-primary mb-1.5">
+          Original commitment
+        </h3>
+        <p className="font-body text-[13px] leading-[1.6] text-text-secondary max-w-prose">
+          {selectedDecision.commitment}
+        </p>
+      </div>
+
+      <div className="bg-surface border border-border rounded-xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+              Acceptance criteria (Deterministic)
+            </h3>
+            <p className="font-body text-[12px] text-text-secondary">
+              Select any rule to spotlight its exact source excerpts in the evidence pane.
+            </p>
+          </div>
+          <span
+            className={`font-mono text-[11px] font-semibold tabular-nums ${
+              failCount > 0 ? 'text-critical' : 'text-success'
+            }`}
+          >
+            {passCount} PASS
+            {failCount > 0 ? ` · ${failCount} FAIL` : ''}
+            {reviewCount > 0 ? ` · ${reviewCount} REVIEW` : ''}
+          </span>
+        </div>
+
+        <ul className="divide-y divide-border">
+          {selectedDecision.acceptanceCriteria.map((ac, idx) => {
+            const isCriterionSelected = selectedCriterionId === ac.id;
+            const pct = Math.min(
+              100,
+              Math.round((ac.currentCount / Math.max(ac.requiredCount, 1)) * 100)
+            );
+            return (
+              <li
+                key={ac.id}
+                className={`py-3 px-2.5 -mx-2.5 rounded-lg transition-colors ${
+                  isCriterionSelected ? 'bg-primary-container/45' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCriterion(ac.id)}
+                    className={`text-left text-[13px] font-medium text-text-primary transition-colors duration-150 ${
+                      ac.status === 'FAIL'
+                        ? 'hover:text-critical'
+                        : 'hover:text-primary-interaction'
+                    }`}
+                  >
+                    <span className="font-mono text-[11px] text-text-secondary mr-2">{ac.id}</span>
+                    {ac.label}
+                  </button>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0 tabular-nums ${
+                      ac.status === 'PASS'
+                        ? 'bg-success-container text-on-success-container'
+                        : ac.status === 'FAIL'
+                          ? 'bg-critical-container text-on-critical-container'
+                          : ac.status === 'REVIEW'
+                            ? 'bg-warning-container text-on-warning-container'
+                            : 'bg-surface-secondary text-text-secondary'
+                    }`}
+                  >
+                    {ac.currentCount}/{ac.requiredCount} · {ac.status}
+                  </span>
+                </div>
+                <div className="mt-2 w-full h-1.5 bg-surface-secondary rounded-full overflow-hidden">
+                  <motion.div
+                    initial={prefersReduced ? false : { width: 0 }}
+                    animate={{ width: `${pct}%` }}
+                    transition={
+                      prefersReduced
+                        ? { duration: 0 }
+                        : { duration: 0.45, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className={`h-full rounded-full ${
+                      ac.status === 'PASS'
+                        ? 'bg-success'
+                        : ac.status === 'FAIL'
+                          ? 'bg-critical'
+                          : 'bg-warning'
+                    }`}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <AnimatePresence>
+          {selectedCriterion && (
+            <motion.div
+              key={`trace-${selectedCriterion.id}`}
+              initial={prefersReduced ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="mt-4 p-3.5 rounded-lg bg-primary-container/65 border border-primary/25 text-on-primary-container flex flex-col gap-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+                  <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
+                  CAUSAL TRACE · {selectedCriterion.id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleTraceToEvidence(selectedCriterion.id)}
+                  className="inline-flex items-center gap-1 font-label text-[11px] font-semibold underline hover:text-primary shrink-0"
+                >
+                  <span>
+                    {matchingEvidenceForSelectedCriterion.length} linked source
+                    {matchingEvidenceForSelectedCriterion.length === 1 ? '' : 's'} highlighted
+                  </span>
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="font-body text-[12px] text-text-primary">
+                {selectedCriterion.causalSummary}
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Falsifiable Assumptions */}
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-2.5">
+        <h3 className="font-headline text-[14px] font-semibold text-text-primary mb-0.5">
+          Extracted assumptions
+        </h3>
+        {selectedDecision.assumptions.map((asm, index) => (
+          <details
+            key={asm.id}
+            open={index === 0}
+            className="group border border-border rounded-lg p-3 bg-surface hover:border-border-strong transition-colors"
+          >
+            <summary className="cursor-pointer font-label text-[13px] font-medium text-text-primary flex items-center justify-between gap-2">
+              <span>{asm.title}</span>
+              <span
+                className={`font-mono text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded ${
+                  asm.status === 'AT RISK'
+                    ? 'bg-critical-container text-on-critical-container'
+                    : asm.status === 'VALID'
+                      ? 'bg-success-container text-on-success-container'
+                      : 'bg-surface-secondary text-text-secondary'
+                }`}
+              >
+                {asm.status}
+              </span>
+            </summary>
+            <p className="text-[12px] text-text-secondary mt-2 pt-2 border-t border-border">
+              {asm.detail}
+            </p>
+          </details>
+        ))}
+      </div>
+
+      {selectedDecision.missingInfo && (
+        <div className="bg-surface-secondary/70 border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="block font-label text-[12px] font-semibold text-text-primary">
+              Missing validation proof
+            </span>
+            <span className="font-body text-[12px] text-text-secondary">
+              {selectedDecision.missingInfo.summary}
+            </span>
+          </div>
+          {selectedDecision.missingInfo.linkedExperimentId && (
+            <button
+              type="button"
+              onClick={() =>
+                navigateToExperiment(selectedDecision.missingInfo!.linkedExperimentId!)
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface hover:bg-surface-hover border border-border rounded-lg font-label text-[12px] font-semibold text-primary-interaction shrink-0 whitespace-nowrap"
+            >
+              <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Open {selectedDecision.missingInfo.linkedExperimentId}</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderReviewSection = () => (
+    <div className="flex flex-col gap-5">
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
+          <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+            Consequences of proceeding now
+          </h3>
+        </div>
+        <p className="font-body text-[13px] text-text-secondary max-w-prose">
+          {selectedDecision.consequencesSummary}
+        </p>
+      </div>
+
+      {selectedDecision.judgmentRecord && (
+        <div className="bg-primary-container/55 border border-primary/20 rounded-xl p-4 flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-label text-[13px] font-semibold text-on-primary-container">
+              Recorded judgment: {selectedDecision.judgmentRecord.action}
+            </span>
+            <span className="font-mono text-[11px] text-text-secondary tabular-nums">
+              {selectedDecision.judgmentRecord.timestamp}
+            </span>
+          </div>
+          {selectedDecision.judgmentRecord.reason && (
+            <p className="text-[13px] text-text-primary">
+              Reason: {selectedDecision.judgmentRecord.reason}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+              Version-bound founder judgment
+            </h3>
+            <p className="font-body text-[12px] text-text-secondary mt-0.5">
+              No option is preselected. Overriding a failed gate binds to the current evidence hash.
+            </p>
+          </div>
+          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-surface-secondary border border-border text-text-secondary">
+            Version: {selectedDecision.versionHash ? selectedDecision.versionHash.slice(0, 12) : 'live'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowOverrideBox(false);
+              setShowReviseBox(false);
+              applyFounderJudgment(selectedDecision.id, 'defer');
+            }}
+            className="px-3.5 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium"
+          >
+            Defer until revalidated
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowOverrideBox(false);
+              setShowReviseBox((v) => !v);
+            }}
+            className="px-3.5 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium"
+          >
+            Revise commitment
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowOverrideBox(false);
+              setShowReviseBox(false);
+              applyFounderJudgment(selectedDecision.id, 'reject');
+            }}
+            className="px-3.5 py-1.5 bg-critical hover:bg-on-critical-container text-on-critical rounded-lg font-label text-[12px] font-medium"
+          >
+            Reject commitment
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowReviseBox(false);
+              setShowOverrideBox((v) => !v);
+            }}
+            className="px-3.5 py-1.5 bg-warning-container text-on-warning-container border border-warning/30 rounded-lg font-label text-[12px] font-medium"
+          >
+            Override gate with reason
+          </button>
+        </div>
+
+        {showReviseBox && (
+          <div className="pt-3 border-t border-border flex flex-col gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="revise-budget"
+                  className="block font-label text-[12px] font-medium text-text-primary mb-1"
+                >
+                  Revised investment
+                </label>
+                <input
+                  id="revise-budget"
+                  type="text"
+                  value={reviseBudget}
+                  onChange={(e) => setReviseBudget(e.target.value)}
+                  placeholder={formatINR(selectedDecision.budget)}
+                  className="w-full rounded-md border border-border px-3 py-1.5 font-mono text-[13px]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="revise-timeline"
+                  className="block font-label text-[12px] font-medium text-text-primary mb-1"
+                >
+                  Revised timeline
+                </label>
+                <input
+                  id="revise-timeline"
+                  type="text"
+                  value={reviseTimeline}
+                  onChange={(e) => setReviseTimeline(e.target.value)}
+                  placeholder={selectedDecision.timeline}
+                  className="w-full rounded-md border border-border px-3 py-1.5 font-mono text-[13px]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleConfirmRevise}
+                className="px-4 py-1.5 bg-primary-interaction text-on-primary-interaction rounded-lg font-label text-[12px] font-medium"
+              >
+                Save revision
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showOverrideBox && (
+          <div className="pt-3 border-t border-border flex flex-col gap-2">
+            <label
+              htmlFor="override-reason"
+              className="font-label text-[12px] font-medium text-text-primary"
+            >
+              Required override reason
+            </label>
+            <textarea
+              id="override-reason"
+              rows={2}
+              value={overrideReason}
+              onChange={(e) => setOverrideReason(e.target.value)}
+              placeholder="Document why you are proceeding despite failed acceptance gate..."
+              className="w-full rounded-md border border-border px-3 py-2 text-[13px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleConfirmOverride}
+                disabled={!overrideReason.trim()}
+                className="px-4 py-1.5 bg-primary-interaction disabled:opacity-50 text-on-primary-interaction rounded-lg font-label text-[12px] font-medium"
+              >
+                Confirm override
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* RedAgent Adversarial Falsification & Non-Destructive What-If Preview */}
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+              Adversarial falsification &amp; pre-commitment simulation
+            </h3>
+            <p className="font-body text-[12px] text-text-secondary">
+              Stress-test single-point-of-failure evidence and simulate blast radius safely.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSimulateImpact}
+              disabled={whatIfLoading || selectedDecision.evidence.length === 0}
+              className="px-3 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium disabled:opacity-50"
+            >
+              {whatIfLoading ? 'Simulating...' : 'Simulate what-if loss'}
+            </button>
+            <button
+              type="button"
+              onClick={handleRunFalsification}
+              disabled={falsificationLoading}
+              className="px-3 py-1.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[12px] font-medium disabled:opacity-50"
+            >
+              {falsificationLoading ? 'Auditing...' : 'Run falsification audit'}
+            </button>
+          </div>
+        </div>
+
+        {whatIfResult && (
+          <div className="p-3 rounded-lg bg-surface-secondary/60 border border-border text-[12px] flex flex-col gap-1">
+            <span className="font-mono font-semibold text-text-primary">
+              Non-destructive simulation (persisted state mutated: {String(whatIfResult.persistedStateMutated)})
+            </span>
+            <span className="font-mono text-text-secondary tabular-nums">
+              Additional capital at risk: {formatINR(whatIfResult.deltaBudgetAtRisk)} · Affected:{' '}
+              {whatIfResult.simulatedAffectedDecisions.join(', ') || 'None'} · Unaffected:{' '}
+              {whatIfResult.preservedUnaffectedDecisions.join(', ') || 'None'}
+            </span>
+          </div>
+        )}
+
+        {falsificationReport && falsificationReport.decisionId === selectedDecision.id && (
+          <div className="pt-3 border-t border-border flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-4 font-mono text-[12px] text-text-secondary">
+              <span>Exposed capital: {formatINR(falsificationReport.totalExposedBudget)}</span>
+              <span>
+                Single-point failures:{' '}
+                {falsificationReport.singlePointOfFailureEvidence?.length ?? 0}
+              </span>
+            </div>
+            {(falsificationReport.adversarialTests ?? []).slice(0, 3).map((t) => (
+              <div
+                key={t.assumptionId}
+                className="p-3 rounded-lg bg-surface-secondary/50 border border-border text-[12px]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-text-primary">
+                    {t.assumptionId} · {t.assumptionTitle}
+                  </span>
+                  <span className="font-mono text-[10px] font-semibold text-critical">
+                    {t.currentStatus}
+                  </span>
+                </div>
+                <p className="font-body text-text-secondary mt-1">{t.adversarialProbeQuestion}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* DocSync Human Disagreement Queue */}
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
+        <div>
+          <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+            Human disagreement queue ({disagreements.length})
+          </h3>
+          <p className="font-body text-[12px] text-text-secondary">
+            Contested, disputed, or withdrawn evidence prioritized by severity and capital at risk.
+          </p>
+        </div>
+
+        {disagreements.length === 0 ? (
+          <p className="font-body text-[12px] text-text-secondary">
+            No contested evidence awaiting founder adjudication.
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {disagreements.slice(0, 4).map((item) => {
+              const key = `${item.decisionId}:${item.evidenceId}`;
+              const reasonVal = disagreementReason[key] || '';
+              const busy = disagreementBusyId === key;
+              return (
+                <div
+                  key={key}
+                  className="p-3 rounded-lg bg-surface-secondary/45 border border-border flex flex-col gap-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[12px] font-semibold text-text-primary">
+                      {item.decisionId} · {item.evidenceId} ({item.evidenceStatus})
+                    </span>
+                    <span className="font-mono text-[11px] text-critical tabular-nums">
+                      {item.severity} · {formatINR(item.decisionBudget ?? 0)} at risk
+                    </span>
+                  </div>
+                  <p className="font-body text-[12px] text-text-secondary">
+                    {item.disagreementReason}
+                  </p>
+                  <input
+                    type="text"
+                    value={reasonVal}
+                    onChange={(e) =>
+                      setDisagreementReason((prev) => ({ ...prev, [key]: e.target.value }))
+                    }
+                    placeholder="Required adjudication reason..."
+                    className="w-full rounded-md border border-border px-2.5 py-1.5 text-[12px] text-text-primary bg-surface"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy || !reasonVal.trim()}
+                      onClick={() =>
+                        handleResolveDisagreement(
+                          item.decisionId,
+                          item.evidenceId,
+                          item.decisionVersionHash,
+                          'CONFIRM_SUPPORTING'
+                        )
+                      }
+                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-success disabled:opacity-50"
+                    >
+                      Confirm supporting
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !reasonVal.trim()}
+                      onClick={() =>
+                        handleResolveDisagreement(
+                          item.decisionId,
+                          item.evidenceId,
+                          item.decisionVersionHash,
+                          'CONFIRM_CONTRADICTORY'
+                        )
+                      }
+                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-critical disabled:opacity-50"
+                    >
+                      Confirm contradictory
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !reasonVal.trim()}
+                      onClick={() =>
+                        handleResolveDisagreement(
+                          item.decisionId,
+                          item.evidenceId,
+                          item.decisionVersionHash,
+                          'KEEP_AMBIGUOUS'
+                        )
+                      }
+                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-text-secondary disabled:opacity-50"
+                    >
+                      Keep ambiguous
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-w-0">
-      {/* Decision List (Master) */}
+    <div className="flex-1 flex flex-col lg:flex-row min-w-0 overflow-x-hidden">
+      {/* Left Commitment Master Selector */}
       <section
         aria-label="Decision list"
-        className="w-full lg:w-72 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-3.5 flex flex-col gap-2"
+        className="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-3.5 flex flex-col gap-2"
       >
         <div className="flex items-center justify-between px-1 pb-1">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
@@ -155,9 +1138,9 @@ export const DecisionWorkspaceView: React.FC = () => {
               type="button"
               aria-current={isSelected ? 'true' : undefined}
               onClick={() => setSelectedDecisionId(dec.id)}
-              className={`w-full text-left block rounded-lg p-3.5 transition-all duration-150 ${
+              className={`w-full text-left block rounded-lg p-3 transition-colors duration-150 ${
                 isSelected
-                  ? 'bg-primary-container/50 border border-primary/30 shadow-2xs'
+                  ? 'bg-primary-container/55 border border-primary/30'
                   : 'bg-surface hover:bg-surface-hover border border-border'
               }`}
             >
@@ -183,7 +1166,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                   {dec.status}
                 </span>
               </div>
-              <h2 className="font-title text-[14px] font-semibold text-text-primary text-balance">
+              <h2 className="font-title text-[13px] font-semibold text-text-primary text-balance">
                 {dec.shortTitle}
               </h2>
               <p className="font-mono text-[11px] text-text-secondary mt-1 tabular-nums">
@@ -194,67 +1177,48 @@ export const DecisionWorkspaceView: React.FC = () => {
         })}
       </section>
 
-      {/* Focused Decision Workspace (Detail) */}
-      <main className="flex-1 min-w-0 p-4 lg:p-6 max-w-4xl flex flex-col gap-5">
-        {apiError && (
+      {/* Dovetail-Inspired Split-Pane Investigation Workspace */}
+      <main className="flex-1 min-w-0 p-4 lg:p-6 max-w-[1380px] flex flex-col gap-5">
+        {(apiError || actionError) && (
           <div
             role="alert"
             className="p-3 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[13px]"
           >
-            {apiError}
+            {actionError || apiError}
           </div>
         )}
-        <motion.div
-          key={`header-${selectedDecision.id}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-          className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-4"
-        >
+
+        {/* Decision Dossier Header */}
+        <section className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-1">
-                <span className="font-mono text-[11px] font-medium text-text-secondary">
+                <span className="font-mono text-[11px] font-semibold text-text-secondary">
                   {selectedDecision.id}
                 </span>
                 <DecisionStatusBadge status={selectedDecision.status} />
+                <span className="font-mono text-[11px] text-text-muted tabular-nums">
+                  {formatINR(selectedDecision.budget)} · {selectedDecision.timeline} · Updated{' '}
+                  {selectedDecision.lastUpdated}
+                </span>
               </div>
-              <h2 className="font-headline text-[21px] lg:text-[24px] leading-[1.24] tracking-[-0.02em] font-semibold text-text-primary text-balance">
+              <h2 className="font-headline text-[20px] lg:text-[23px] leading-[1.25] tracking-[-0.02em] font-semibold text-text-primary text-balance">
                 {selectedDecision.fullTitle}
               </h2>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveScreen('monitor')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-hover font-label text-[12px] font-semibold text-text-primary shrink-0"
+            >
+              <GitFork className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <span>Trace in Monitor</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3.5 border-t border-border">
-            <div>
-              <span className="block font-label text-[11px] font-medium text-text-secondary">
-                Proposed investment
-              </span>
-              <span className="font-mono text-[13px] font-semibold text-text-primary tabular-nums">
-                {formatINR(selectedDecision.budget)}
-              </span>
-            </div>
-            <div>
-              <span className="block font-label text-[11px] font-medium text-text-secondary">
-                Timeline
-              </span>
-              <span className="font-mono text-[13px] font-semibold text-text-primary tabular-nums">
-                {selectedDecision.timeline}
-              </span>
-            </div>
-            <div>
-              <span className="block font-label text-[11px] font-medium text-text-secondary">
-                Last updated
-              </span>
-              <span className="font-mono text-[13px] font-medium text-text-primary tabular-nums">
-                {selectedDecision.lastUpdated}
-              </span>
-            </div>
-          </div>
-
-          {/* Signature Hook 02: Intelligent Transformation Strip (Architectural Cards) */}
-          <div className="pt-3.5 border-t border-border">
-            <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="pt-3 border-t border-border">
+            <div className="flex items-center justify-between gap-2 mb-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-text-secondary uppercase">
                 <Sparkles className="w-3 h-3 text-primary" aria-hidden="true" />
                 Decomposition trace
@@ -265,17 +1229,10 @@ export const DecisionWorkspaceView: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {decompositionStages.map((stage, idx) => (
-                <motion.div
+              {decompositionStages.map((stage) => (
+                <div
                   key={`${selectedDecision.id}-${stage.step}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.36,
-                    delay: idx * 0.09,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className={`rounded-lg border border-border border-t-2 bg-surface-secondary/35 px-3.5 py-2.5 flex items-center justify-between gap-2 ${stage.accent}`}
+                  className={`rounded-lg border border-border border-t-2 bg-surface-secondary/35 px-3.5 py-2 flex items-center justify-between gap-2 ${stage.accent}`}
                 >
                   <div className="min-w-0">
                     <span className={`block font-mono text-[10px] font-semibold ${stage.badge}`}>
@@ -290,640 +1247,100 @@ export const DecisionWorkspaceView: React.FC = () => {
                   ) : (
                     <ArrowRight className="w-3.5 h-3.5 shrink-0 text-text-muted" aria-hidden="true" />
                   )}
-                </motion.div>
+                </div>
               ))}
             </div>
           </div>
-        </motion.div>
+        </section>
 
-        {/* Workspace Tabs with Shared layoutId Indicator */}
-        <div>
-          <div
-            role="tablist"
-            aria-label="Decision workspace sections"
-            className="flex items-center gap-6 border-b border-border mb-5 overflow-x-auto"
-          >
-            {(
-              [
-                { id: 'assessment', label: 'Assessment' },
-                { id: 'evidence', label: `Evidence (${selectedDecision.evidence.length})` },
-                { id: 'review', label: 'Review & Judgment' },
-              ] as Array<{ id: WorkspaceTab; label: string }>
-            ).map((tab) => {
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative pb-2.5 font-label text-[13px] font-medium transition-colors duration-150 shrink-0 whitespace-nowrap ${
-                    isSelected
-                      ? 'text-text-primary'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {isSelected && (
-                    <motion.span
-                      layoutId="workspace-tab-underline"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                      className="absolute left-0 right-0 bottom-0 h-[2px] bg-primary-interaction rounded-full"
-                    />
-                  )}
-                </button>
-              );
-            })}
+        {/* Responsive Navigation: Compact 3-Tab View (<1280px) vs Desktop Split-Pane (>=1280px) */}
+        {!isXlDesktop ? (
+          <div>
+            <div
+              role="tablist"
+              aria-label="Decision workspace sections (compact)"
+              className="flex items-center gap-5 border-b border-border mb-4 overflow-x-auto"
+            >
+              {(
+                [
+                  { id: 'assessment', label: 'Assessment & Rules' },
+                  { id: 'evidence', label: `Evidence (${selectedDecision.evidence.length})` },
+                  { id: 'review', label: 'Review & Falsification' },
+                ] as Array<{ id: MobileWorkspacePane; label: string }>
+              ).map((tab) => {
+                const active = mobilePane === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setMobilePane(tab.id)}
+                    className={`pb-2 font-label text-[13px] font-medium border-b-2 transition-colors whitespace-nowrap ${
+                      active
+                        ? 'border-primary-interaction text-text-primary'
+                        : 'border-transparent text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            {mobilePane === 'assessment' && renderAssessmentSection()}
+            {mobilePane === 'evidence' && renderEvidencePane()}
+            {mobilePane === 'review' && renderReviewSection()}
           </div>
-
-          <AnimatePresence mode="wait">
-            {/* Panel 1: Assessment */}
-            {activeTab === 'assessment' && (
-              <motion.div
-                key={`panel-assessment-${selectedDecision.id}`}
-                role="tabpanel"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-                className="flex flex-col gap-6"
+        ) : (
+          <div className="grid grid-cols-12 gap-5 items-start">
+            <div className="col-span-7 flex flex-col gap-4 min-w-0">
+              <div
+                role="tablist"
+                aria-label="Decision workspace left sections"
+                className="flex items-center gap-6 border-b border-border"
               >
-                <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
-                  <h3 className="font-headline text-[15px] font-semibold text-text-primary mb-2">
-                    Original commitment
-                  </h3>
-                  <p className="font-body text-[14px] text-text-secondary max-w-prose">
-                    {selectedDecision.commitment}
-                  </p>
-                </div>
-
-                <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <div>
-                      <h3 className="font-headline text-[15px] font-semibold text-text-primary">
-                        Acceptance criteria (Deterministic)
-                      </h3>
-                      <p className="font-body text-[13px] text-text-secondary">
-                        Select any criterion to trace its exact contributing source excerpts.
-                      </p>
-                    </div>
-                    <span
-                      className={`font-mono text-[12px] font-medium tabular-nums ${
-                        failCount > 0 ? 'text-critical' : 'text-success'
+                {(
+                  [
+                    { id: 'assessment', label: 'Assessment & Criteria' },
+                    {
+                      id: 'review',
+                      label: `Judgment, Falsification & Queue (${disagreements.length})`,
+                    },
+                  ] as Array<{ id: LeftWorkspaceTab; label: string }>
+                ).map((tab) => {
+                  const isSelected = leftTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => setLeftTab(tab.id)}
+                      className={`relative pb-2.5 font-label text-[13px] font-medium transition-colors whitespace-nowrap ${
+                        isSelected
+                          ? 'text-text-primary'
+                          : 'text-text-secondary hover:text-text-primary'
                       }`}
                     >
-                      {passCount} PASS
-                      {failCount > 0 ? ` · ${failCount} FAIL` : ''}
-                      {reviewCount > 0 ? ` · ${reviewCount} REVIEW` : ''}
-                    </span>
-                  </div>
-
-                  <ul className="divide-y divide-border">
-                    {selectedDecision.acceptanceCriteria.map((ac, idx) => {
-                      const isCriterionSelected = selectedCriterionId === ac.id;
-                      const pct = Math.min(100, Math.round((ac.currentCount / Math.max(ac.requiredCount, 1)) * 100));
-                      return (
-                        <motion.li
-                          key={ac.id}
-                          initial={{ opacity: 0, x: -6 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ duration: 0.35, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
-                          className={`py-3 px-2 -mx-2 rounded-lg transition-colors ${
-                            isCriterionSelected ? 'bg-primary-container/40' : ''
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSelectedCriterionId((cur) => (cur === ac.id ? null : ac.id))
-                              }
-                              className={`text-left text-[14px] font-medium text-text-primary transition-colors duration-150 ${
-                                ac.status === 'FAIL'
-                                  ? 'hover:text-critical'
-                                  : 'hover:text-primary-interaction'
-                              }`}
-                            >
-                              <span className="font-mono text-[12px] text-text-secondary mr-2">
-                                {ac.id}
-                              </span>
-                              {ac.label}
-                            </button>
-                            <span
-                              className={`inline-flex items-center px-2 py-1 rounded-sm font-mono text-[11px] font-semibold shrink-0 tabular-nums ${
-                                ac.status === 'PASS'
-                                  ? 'bg-success-container text-on-success-container'
-                                  : ac.status === 'FAIL'
-                                    ? 'bg-critical-container text-on-critical-container'
-                                    : ac.status === 'REVIEW'
-                                      ? 'bg-warning-container text-on-warning-container'
-                                      : 'bg-surface-secondary text-text-secondary'
-                              }`}
-                            >
-                              {ac.currentCount}/{ac.requiredCount} · {ac.status}
-                            </span>
-                          </div>
-                          <div className="mt-2 w-full h-1.5 bg-surface-secondary rounded-full overflow-hidden">
-                            <motion.div
-                              initial={{ width: 0 }}
-                              animate={{ width: `${pct}%` }}
-                              transition={{ duration: 0.55, delay: idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                              className={`h-full rounded-full ${
-                                ac.status === 'PASS'
-                                  ? 'bg-success'
-                                  : ac.status === 'FAIL'
-                                    ? 'bg-critical'
-                                    : 'bg-warning'
-                              }`}
-                            />
-                          </div>
-                        </motion.li>
-                      );
-                    })}
-                  </ul>
-
-                  <AnimatePresence>
-                    {selectedCriterion && (
-                      <motion.div
-                        key={`trace-${selectedCriterion.id}`}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.22 }}
-                        className="mt-4 p-4 rounded-lg bg-primary-container/70 border border-primary/25 text-on-primary-container flex flex-col gap-2.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold">
-                            <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
-                            CAUSAL EVIDENCE TRACE · {selectedCriterion.id}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleTraceToEvidence(selectedCriterion.id)}
-                            className="inline-flex items-center gap-1 font-label text-[12px] font-semibold underline hover:text-primary shrink-0"
-                          >
-                            <span>Highlight {matchingEvidenceForSelectedCriterion.length} linked source{matchingEvidenceForSelectedCriterion.length === 1 ? '' : 's'}</span>
-                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                        <p className="font-body text-[13px] text-text-primary">
-                          {selectedCriterion.causalSummary}
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                {/* Expandable Assumptions */}
-                <div className="bg-surface border border-border rounded-lg p-6 shadow-sm flex flex-col gap-2.5">
-                  <h3 className="font-headline text-[15px] font-semibold text-text-primary mb-1">
-                    Extracted assumptions
-                  </h3>
-                  {selectedDecision.assumptions.map((asm, index) => (
-                    <motion.details
-                      key={asm.id}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.38, delay: 0.1 + index * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                      open={index === 0}
-                      className="group border border-border rounded-lg p-3.5 bg-surface hover:border-border-strong transition-colors"
-                    >
-                      <summary className="cursor-pointer font-label text-[13px] font-medium text-text-primary flex items-center justify-between gap-2">
-                        <span>{asm.title}</span>
-                        <span
-                          className={`font-mono text-[11px] font-semibold shrink-0 px-1.5 py-0.5 rounded-sm ${
-                            asm.status === 'AT RISK'
-                              ? 'bg-critical-container text-on-critical-container'
-                              : asm.status === 'VALID'
-                                ? 'bg-success-container text-on-success-container'
-                                : 'bg-surface-secondary text-text-secondary'
-                          }`}
-                        >
-                          {asm.status}
-                        </span>
-                      </summary>
-                      <p className="text-[13px] text-text-secondary mt-2 pt-2 border-t border-border">
-                        {asm.detail}
-                      </p>
-                    </motion.details>
-                  ))}
-                </div>
-
-                {selectedDecision.missingInfo && (
-                  <div className="bg-surface-secondary border border-border rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="block font-label text-[12px] font-medium text-text-primary">
-                        Missing information
-                      </span>
-                      <span className="font-body text-[13px] text-text-secondary">
-                        {selectedDecision.missingInfo.summary}
-                      </span>
-                    </div>
-                    {selectedDecision.missingInfo.linkedExperimentId && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigateToExperiment(selectedDecision.missingInfo!.linkedExperimentId!)
-                        }
-                        className="px-4 py-2 bg-surface hover:bg-surface-hover border border-border rounded-lg font-label text-[13px] font-medium text-primary-interaction shrink-0 whitespace-nowrap"
-                      >
-                        View {selectedDecision.missingInfo.linkedExperimentId}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </motion.div>
-            )}
-
-            {/* Panel 2: Evidence */}
-            {activeTab === 'evidence' && (
-              <motion.div
-                key={`panel-evidence-${selectedDecision.id}`}
-                role="tabpanel"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-                className="flex flex-col gap-4"
-              >
-                {highlightedCriterionFilter && (
-                  <div className="px-4 py-2.5 rounded-lg bg-primary-container border border-primary/25 flex items-center justify-between gap-3">
-                    <span className="font-mono text-[12px] text-on-primary-container font-medium">
-                      Highlighting exact source excerpts affecting {highlightedCriterionFilter}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setHighlightedCriterionFilter(null)}
-                      className="font-label text-[12px] font-semibold text-primary underline"
-                    >
-                      Clear highlight
+                      <span>{tab.label}</span>
+                      {isSelected && (
+                        <motion.span
+                          layoutId="workspace-left-tab-underline"
+                          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                          className="absolute left-0 right-0 bottom-0 h-[2px] bg-primary-interaction rounded-full"
+                        />
+                      )}
                     </button>
-                  </div>
-                )}
+                  );
+                })}
+              </div>
 
-                {selectedDecision.evidence.length === 0 ? (
-                  <div className="bg-surface border border-border rounded-lg p-8 text-center flex flex-col items-center gap-3">
-                    <p className="font-headline text-[15px] font-semibold text-text-primary">
-                      No customer evidence recorded yet
-                    </p>
-                    <p className="font-body text-[13px] text-text-secondary max-w-md">
-                      Launch a validation experiment to collect verified customer responses for this
-                      commitment.
-                    </p>
-                  </div>
-                ) : (
-                  selectedDecision.evidence.map((ev) => {
-                    const isWithdrawn = ev.status === 'WITHDRAWN';
-                    const isDisputed = ev.status === 'DISPUTED';
-                    const isHighlighted =
-                      highlightedCriterionFilter !== null &&
-                      ev.affects.includes(highlightedCriterionFilter);
+              {leftTab === 'assessment' ? renderAssessmentSection() : renderReviewSection()}
+            </div>
 
-                    return (
-                      <motion.article
-                        layout
-                        key={ev.id}
-                        className={`bg-surface border rounded-lg p-6 shadow-sm flex flex-col gap-3 transition-all ${
-                          isHighlighted
-                            ? 'ring-2 ring-primary-interaction border-primary-interaction'
-                            : isWithdrawn
-                              ? 'border-critical/35'
-                              : isDisputed
-                                ? 'border-warning/35'
-                                : 'border-border'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span
-                              className={`px-2 py-1 rounded-sm font-mono text-[11px] font-semibold ${
-                                isWithdrawn
-                                  ? 'bg-critical-container text-on-critical-container'
-                                  : isDisputed
-                                    ? 'bg-warning-container text-on-warning-container'
-                                    : 'bg-success-container text-on-success-container'
-                              }`}
-                            >
-                              {ev.status}
-                            </span>
-                            <span className="font-title text-[15px] font-semibold text-text-primary">
-                              {ev.title}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-surface-secondary font-mono text-[10px] font-semibold text-text-secondary">
-                              {ev.affects}
-                            </span>
-                          </div>
-                          <span className="font-mono text-[12px] text-text-secondary tabular-nums">
-                            {ev.timestamp}
-                          </span>
-                        </div>
-
-                        <blockquote className="p-4 bg-surface-secondary rounded-lg text-[14px] text-text-primary border-l-3 border-primary/40">
-                          <mark
-                            className={`rounded px-1 py-0.5 transition-colors ${
-                              isHighlighted
-                                ? isWithdrawn
-                                  ? 'bg-critical-container text-on-critical-container'
-                                  : 'bg-primary-container text-on-primary-container'
-                                : 'bg-transparent text-text-primary'
-                            }`}
-                          >
-                            {ev.quote}
-                          </mark>
-                        </blockquote>
-
-                        {ev.versionHash && (
-                          <div className="font-mono text-[11px] text-text-secondary flex items-center gap-2">
-                            <span>SHA-256 provenance:</span>
-                            <code className="px-1.5 py-0.5 rounded bg-surface-secondary text-text-primary">
-                              {ev.versionHash.substring(0, 16)}…
-                            </code>
-                          </div>
-                        )}
-
-                        {ev.challengeNote && (
-                          <div className="px-3 py-2 rounded bg-warning-container/60 text-on-warning-container text-[13px]">
-                            <strong>Founder challenge note:</strong> {ev.challengeNote}
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <span className="font-body text-[13px] text-text-secondary">
-                            {ev.source}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReclassifyOpenId((cur) => (cur === ev.id ? null : ev.id))
-                              }
-                              className="px-2.5 py-1 border border-border rounded text-[12px] font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover"
-                            >
-                              Reclassify
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setChallengeTargetId((cur) => (cur === ev.id ? null : ev.id))
-                              }
-                              className="px-2.5 py-1 border border-border rounded text-[12px] font-medium text-text-secondary hover:text-text-primary hover:bg-surface-hover"
-                            >
-                              Challenge
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleEvidenceAccepted(selectedDecision.id, ev.id)}
-                              className={`px-2.5 py-1 border border-border rounded text-[12px] font-medium ${
-                                ev.accepted
-                                  ? 'bg-surface-secondary text-text-primary'
-                                  : 'bg-surface text-text-secondary hover:text-text-primary'
-                              }`}
-                            >
-                              {ev.accepted ? 'Accepted' : 'Mark accepted'}
-                            </button>
-                          </div>
-                        </div>
-
-                        {reclassifyOpenId === ev.id && (
-                          <div className="pt-3 border-t border-border flex flex-wrap items-center gap-2">
-                            <span className="text-[12px] text-text-secondary">Set status:</span>
-                            {(['VERIFIED', 'WITHDRAWN', 'DISPUTED'] as EvidenceStatus[]).map((st) => (
-                              <button
-                                key={st}
-                                type="button"
-                                onClick={() => {
-                                  reclassifyEvidence(selectedDecision.id, ev.id, st);
-                                  setReclassifyOpenId(null);
-                                }}
-                                className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold border ${
-                                  ev.status === st
-                                    ? 'bg-primary-container text-on-primary-container border-primary/30'
-                                    : 'bg-surface hover:bg-surface-secondary text-text-primary border-border'
-                                }`}
-                              >
-                                {st}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
-                        {challengeTargetId === ev.id && (
-                          <div className="pt-3 border-t border-border flex flex-col gap-2">
-                            <label
-                              htmlFor={`challenge-${ev.id}`}
-                              className="text-[12px] font-medium text-text-primary"
-                            >
-                              Record challenge or contradiction
-                            </label>
-                            <div className="flex gap-2">
-                              <input
-                                id={`challenge-${ev.id}`}
-                                type="text"
-                                value={challengeNote}
-                                onChange={(e) => setChallengeNote(e.target.value)}
-                                placeholder="Why does this evidence need verification?"
-                                className="flex-1 rounded border border-border px-3 py-1.5 text-[13px] text-text-primary"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleSubmitChallenge(ev.id)}
-                                className="px-3 py-1.5 bg-primary-interaction text-on-primary-interaction rounded text-[12px] font-medium"
-                              >
-                                Save
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </motion.article>
-                    );
-                  })
-                )}
-              </motion.div>
-            )}
-
-            {/* Panel 3: Review & Judgment */}
-            {activeTab === 'review' && (
-              <motion.div
-                key={`panel-review-${selectedDecision.id}`}
-                role="tabpanel"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-                className="flex flex-col gap-6"
-              >
-                <div className="bg-surface border border-border rounded-lg p-6 shadow-sm flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
-                    <h3 className="font-headline text-[15px] font-semibold text-text-primary">
-                      Consequences of proceeding now
-                    </h3>
-                  </div>
-                  <p className="font-body text-[14px] text-text-secondary max-w-prose">
-                    {selectedDecision.consequencesSummary}
-                  </p>
-                </div>
-
-                {selectedDecision.judgmentRecord && (
-                  <div className="bg-primary-container/60 border border-primary/20 rounded-lg p-4 flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-label text-[13px] font-semibold text-on-primary-container">
-                        Recorded judgment: {selectedDecision.judgmentRecord.action}
-                      </span>
-                      <span className="font-mono text-[12px] text-text-secondary tabular-nums">
-                        {selectedDecision.judgmentRecord.timestamp}
-                      </span>
-                    </div>
-                    {selectedDecision.judgmentRecord.reason && (
-                      <p className="text-[13px] text-text-primary">
-                        Reason: {selectedDecision.judgmentRecord.reason}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="bg-surface border border-border rounded-lg p-6 shadow-sm flex flex-col gap-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-headline text-[15px] font-semibold text-text-primary">
-                        Version-bound founder judgment
-                      </h3>
-                      <p className="font-body text-[13px] text-text-secondary">
-                        No option is preselected. Overriding a failed acceptance gate requires a
-                        recorded reason and binds to the current evidence snapshot.
-                      </p>
-                    </div>
-                    <span className="font-mono text-[11px] px-2 py-1 rounded bg-surface-secondary text-text-secondary">
-                      Version: {selectedDecision.versionHash ? selectedDecision.versionHash.slice(0, 12) : 'live'}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOverrideBox(false);
-                        setShowReviseBox(false);
-                        applyFounderJudgment(selectedDecision.id, 'defer');
-                      }}
-                      className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium"
-                    >
-                      Defer until revalidated
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOverrideBox(false);
-                        setShowReviseBox((v) => !v);
-                      }}
-                      className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium"
-                    >
-                      Revise commitment
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowOverrideBox(false);
-                        setShowReviseBox(false);
-                        applyFounderJudgment(selectedDecision.id, 'reject');
-                      }}
-                      className="px-4 py-2 bg-critical hover:bg-on-critical-container text-on-critical rounded-lg font-label text-[13px] font-medium"
-                    >
-                      Reject commitment
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowReviseBox(false);
-                        setShowOverrideBox((v) => !v);
-                      }}
-                      className="px-4 py-2 bg-warning-container text-on-warning-container border border-warning/30 rounded-lg font-label text-[13px] font-medium"
-                    >
-                      Override gate with reason
-                    </button>
-                  </div>
-
-                  {showReviseBox && (
-                    <div className="pt-4 border-t border-border flex flex-col gap-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="revise-budget"
-                            className="block font-label text-[12px] font-medium text-text-primary mb-1"
-                          >
-                            Revised investment
-                          </label>
-                          <input
-                            id="revise-budget"
-                            type="text"
-                            value={reviseBudget}
-                            onChange={(e) => setReviseBudget(e.target.value)}
-                            placeholder={formatINR(selectedDecision.budget)}
-                            className="w-full rounded border border-border px-3 py-1.5 font-mono text-[13px]"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="revise-timeline"
-                            className="block font-label text-[12px] font-medium text-text-primary mb-1"
-                          >
-                            Revised timeline
-                          </label>
-                          <input
-                            id="revise-timeline"
-                            type="text"
-                            value={reviseTimeline}
-                            onChange={(e) => setReviseTimeline(e.target.value)}
-                            placeholder={selectedDecision.timeline}
-                            className="w-full rounded border border-border px-3 py-1.5 font-mono text-[13px]"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={handleConfirmRevise}
-                          className="px-4 py-2 bg-primary-interaction text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
-                        >
-                          Save revision
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {showOverrideBox && (
-                    <div className="pt-4 border-t border-border flex flex-col gap-2">
-                      <label
-                        htmlFor="override-reason"
-                        className="font-label text-[12px] font-medium text-text-primary"
-                      >
-                        Required override reason
-                      </label>
-                      <textarea
-                        id="override-reason"
-                        rows={2}
-                        value={overrideReason}
-                        onChange={(e) => setOverrideReason(e.target.value)}
-                        placeholder="Document why you are proceeding despite failed acceptance gate..."
-                        className="w-full rounded border border-border px-3 py-2 text-[13px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
-                      />
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={handleConfirmOverride}
-                          disabled={!overrideReason.trim()}
-                          className="px-4 py-2 bg-primary-interaction disabled:opacity-50 text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
-                        >
-                          Confirm override
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+            <div className="col-span-5 sticky top-20 min-w-0">
+              {renderEvidencePane()}
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

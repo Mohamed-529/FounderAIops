@@ -123,7 +123,7 @@ export const NewDecisionDrawer: React.FC = () => {
                 type="text"
                 value={action}
                 onChange={(e) => setAction(e.target.value)}
-                placeholder="e.g., Launch appointment automation SaaS for dental clinics"
+                placeholder="e.g., Launch automated workflow onboarding for B2B operations teams"
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[14px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
               />
             </div>

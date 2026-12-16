@@ -1,4 +1,4 @@
-import React, { Component, Suspense, lazy, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertOctagon,
@@ -14,26 +14,8 @@ import {
 } from 'lucide-react';
 import { formatINR, useFounderOps } from '../context/FounderOpsContext';
 import { DecisionStatusBadge } from '../components/StatusBadge';
+import { DecisionExposureCanvas } from '../components/DecisionExposureCanvas';
 import { Decision, ScreenView } from '../types';
-
-const LivingDecisionCore3D = lazy(() => import('../components/LivingDecisionCore3D'));
-
-class Core3DErrorBoundary extends Component<
-  { children: React.ReactNode; fallback: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { children: React.ReactNode; fallback: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) return this.props.fallback;
-    return this.props.children;
-  }
-}
 
 type DecisionFilter = 'ALL' | 'REVALIDATION' | 'NEEDS REVIEW' | 'OTHER';
 
@@ -62,11 +44,10 @@ export const CommandCenterView: React.FC = () => {
     navigateToExperiment,
   } = useFounderOps();
 
-  const [selectedDecisionId, setSelectedDecisionId] = useState<string>('DEC-01');
+  const [selectedDecisionId, setSelectedDecisionId] = useState<string>('');
   const [hoveredDecision, setHoveredDecision] = useState<Decision | null>(null);
   const [statusFilter, setStatusFilter] = useState<DecisionFilter>('ALL');
 
-  // Dynamic metrics derived from authoritative backend state
   const activeCount = decisions.filter((d) => d.status !== 'REJECTED').length;
   const reopenedCount = decisions.filter((d) => d.status === 'REVALIDATION').length;
   const evaluationCount = Math.max(0, activeCount - reopenedCount);
@@ -74,16 +55,17 @@ export const CommandCenterView: React.FC = () => {
     (d) => d.status === 'REVALIDATION' || d.status === 'NEEDS REVIEW'
   ).length;
   const pendingExperiments = experiments.filter((e) => e.status === 'AWAITING APPROVAL').length;
-  const pendingReviewsTotal = (pendingDecisionGates > 0 ? 1 : 0) + (pendingExperiments > 0 ? 1 : 0);
+  const pendingReviewsTotal = pendingDecisionGates + pendingExperiments;
 
   const totalExposure = decisions
     .filter((d) => d.status !== 'REJECTED')
     .reduce((sum, d) => sum + d.budget, 0);
   const regressionExposure = decisions
-    .filter((d) => d.status === 'REVALIDATION')
+    .filter((d) => d.status === 'REVALIDATION' || d.status === 'PAUSED')
     .reduce((sum, d) => sum + d.budget, 0);
   const safeExposure = Math.max(0, totalExposure - regressionExposure);
-  const riskExposurePct = totalExposure > 0 ? Math.round((regressionExposure / totalExposure) * 100) : 0;
+  const riskExposurePct =
+    totalExposure > 0 ? Math.round((regressionExposure / totalExposure) * 100) : 0;
 
   const regressionDecisions = decisions.filter((d) => d.status === 'REVALIDATION');
   const approvalExperiments = experiments.filter((e) => e.status === 'AWAITING APPROVAL');
@@ -95,14 +77,15 @@ export const CommandCenterView: React.FC = () => {
     return d.status !== 'REVALIDATION' && d.status !== 'NEEDS REVIEW';
   });
 
-  // Synced decision shown in the Left Triage Panel (updated when user clicks any 3D node)
   const selectedDecision =
+    hoveredDecision ??
     decisions.find((d) => d.id === selectedDecisionId) ??
     regressionDecisions[0] ??
     decisions[0];
 
   const isSelectedRegression = selectedDecision?.status === 'REVALIDATION';
-  const isSelectedPaused = selectedDecision?.status === 'PAUSED' || selectedDecision?.status === 'DEFERRED';
+  const isSelectedPaused =
+    selectedDecision?.status === 'PAUSED' || selectedDecision?.status === 'DEFERRED';
   const isSelectedHealthy = selectedDecision?.status === 'APPROVED';
 
   const dependentChildren = selectedDecision
@@ -123,7 +106,7 @@ export const CommandCenterView: React.FC = () => {
     ? experiments.find((e) => e.linkedDecisionId === selectedDecision.id)
     : undefined;
   const resourceMeta = linkedExp
-    ? `${linkedExp.id} ready (${linkedExp.responsesCurrent}/${linkedExp.responsesTarget} responses)`
+    ? `${linkedExp.id} (${linkedExp.responsesCurrent}/${linkedExp.responsesTarget} responses)`
     : selectedDecision?.missingInfo
       ? selectedDecision.missingInfo.summary
       : `${selectedDecision?.acceptanceCriteria.filter((c) => c.status === 'PASS').length ?? 0}/${
@@ -146,77 +129,59 @@ export const CommandCenterView: React.FC = () => {
         ? 'monitor'
         : 'decide';
 
-  const coreFallback = (
-    <div
-      className="w-full h-full min-h-[340px] flex flex-col items-center justify-center p-6 text-center rounded-xl border border-slate-800"
-      style={{ background: 'radial-gradient(circle at 50% 45%, #1E293B 0%, #0F172A 70%)' }}
-    >
-      <span className="font-mono text-[11px] font-semibold text-slate-200 tracking-[0.06em]">
-        DECISION SPACE · KINETIC RADAR
-      </span>
-      <span className="font-mono text-[10px] text-slate-400 mt-1.5">
-        {activeCount} active commitments · {reopenedCount} alert
-      </span>
-    </div>
+  const failingCriterion = selectedDecision?.acceptanceCriteria.find((c) => c.status === 'FAIL');
+  const firstCriterionWithdrawnNote = selectedDecision?.evidence.find(
+    (e) => e.status === 'WITHDRAWN' || e.status === 'DISPUTED'
   );
 
   return (
     <main className="flex-1 p-4 lg:p-6 max-w-[1320px] w-full mx-auto flex flex-col gap-5 min-w-0">
-      {/* Main Hero Split Workspace Card (60% Left Triage Panel / 40% Right Interactive 3D Spatial Viewport) */}
+      {/* Risk-First Split Hero: Left Commitment Triage + Right Portfolio Risk & Readiness Matrix */}
       <motion.section
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        aria-label="Decision Regression & Dependency Map"
-        className="bg-surface border border-border rounded-2xl shadow-xs overflow-hidden"
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        aria-label="Decision Risk Triage and Exposure Matrix"
+        className="bg-surface border border-border rounded-xl overflow-hidden"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          {/* Left Panel (~58-60%): Visual Storytelling & Actionable Triage */}
-          <div className="lg:col-span-7 p-6 lg:p-7 flex flex-col justify-between gap-5">
+          {/* Left Panel (7 cols): Triage Summary & Lifecycle Stage */}
+          <div className="lg:col-span-7 p-5 lg:p-6 flex flex-col justify-between gap-5">
             <div className="flex flex-col gap-4">
-              {/* Header Eyebrow + Live Sync Indicator */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-[11px] font-semibold tracking-[0.08em] text-primary-interaction uppercase">
-                    LIVING DECISION CORE
+                <div className="flex items-center gap-2 font-mono text-[11px] font-medium text-text-secondary tabular-nums">
+                  <span className="font-semibold tracking-[0.06em] text-primary uppercase">
+                    DECISION READINESS
                   </span>
                   <span className="text-border-strong" aria-hidden="true">
                     ·
                   </span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-text-secondary tabular-nums">
-                    <span className="relative flex h-2 w-2" aria-hidden="true">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
-                    </span>
-                    <span>Synced {lastSynced}</span>
-                  </span>
+                  <span>Synced {lastSynced}</span>
                 </div>
 
                 {selectedDecision && (
-                  <span className="font-mono text-[11px] text-text-muted tabular-nums">
+                  <span className="font-mono text-[11px] text-text-secondary tabular-nums">
                     {formatINR(selectedDecision.budget)} · {selectedDecision.timeline}
                   </span>
                 )}
               </div>
 
-              {/* Actionable Triage Headline */}
               <div>
-                <h2 className="font-headline text-[24px] lg:text-[26px] leading-[1.2] tracking-[-0.025em] font-bold text-text-primary text-balance">
+                <h2 className="font-headline text-[22px] lg:text-[24px] leading-[1.2] tracking-[-0.02em] font-bold text-text-primary text-balance">
                   {triageHeadline}
                 </h2>
               </div>
 
-              {/* Embedded Alert Callout Box (Synced with 3D Node Selection) */}
               {selectedDecision && (
                 <div
-                  className={`rounded-xl border p-4 transition-colors duration-150 ${
+                  className={`rounded-lg border p-4 transition-colors duration-150 ${
                     isSelectedRegression
-                      ? 'bg-[#FEF2F2] border-[#FECACA]'
+                      ? 'bg-critical-container/65 border-critical/25'
                       : isSelectedPaused
-                        ? 'bg-[#FFFBEB] border-[#FDE68A]'
+                        ? 'bg-warning-container/65 border-warning/25'
                         : isSelectedHealthy
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0]'
-                          : 'bg-surface-secondary/70 border-border'
+                          ? 'bg-success-container/65 border-success/25'
+                          : 'bg-surface-secondary/60 border-border'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -229,30 +194,10 @@ export const CommandCenterView: React.FC = () => {
                       </span>
                     </div>
 
-                    <span
-                      role="status"
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-mono text-[10px] font-semibold tracking-[0.04em] uppercase whitespace-nowrap shrink-0 ${
-                        isSelectedRegression
-                          ? 'bg-[#DC2626] text-white'
-                          : isSelectedPaused
-                            ? 'bg-[#D97706] text-white'
-                            : isSelectedHealthy
-                              ? 'bg-[#059669] text-white'
-                              : 'bg-primary-interaction text-white'
-                      }`}
-                    >
-                      {isSelectedRegression
-                        ? 'REVALIDATION REQUIRED'
-                        : isSelectedPaused
-                          ? 'PAUSED · DEPENDENT'
-                          : isSelectedHealthy
-                            ? 'GATE VERIFIED'
-                            : 'NEEDS REVIEW'}
-                    </span>
+                    <DecisionStatusBadge status={selectedDecision.status} />
                   </div>
 
-                  {/* Sub-Metadata Row (Dependency & Resource Available) */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-text-secondary mb-2.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-text-secondary mb-2">
                     <span className="inline-flex items-center gap-1.5">
                       <GitBranch className="w-3 h-3 text-text-muted shrink-0" aria-hidden="true" />
                       <strong className="font-semibold text-text-primary">Dependency:</strong>
@@ -260,25 +205,23 @@ export const CommandCenterView: React.FC = () => {
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <Sparkles className="w-3 h-3 text-text-muted shrink-0" aria-hidden="true" />
-                      <strong className="font-semibold text-text-primary">Resource available:</strong>
+                      <strong className="font-semibold text-text-primary">Validation:</strong>
                       <span>{resourceMeta}</span>
                     </span>
                   </div>
 
-                  {/* Concise 2-Line Operational Context */}
                   <p className="font-body text-[13px] leading-[1.5] text-text-secondary line-clamp-2">
-                    FounderOps continuously verifies real-world evidence and detects invalidated
-                    commitments in real time.{' '}
-                    {selectedDecision.acceptanceCriteria.find((c) => c.status === 'FAIL')
-                      ?.causalSummary ?? selectedDecision.consequencesSummary}
+                    {failingCriterion?.causalSummary ??
+                      firstCriterionWithdrawnNote?.quote ??
+                      selectedDecision.consequencesSummary}
                   </p>
                 </div>
               )}
 
-              {/* Interactive 6-Stage Horizontal Pipeline Stepper */}
-              <div className="flex flex-col gap-2">
-                <span className="font-mono text-[10px] font-medium tracking-[0.06em] text-text-muted uppercase">
-                  Decision Lifecycle Pipeline
+              {/* Lifecycle Stage Bar */}
+              <div className="flex flex-col gap-1.5">
+                <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-text-muted uppercase">
+                  Decision Lifecycle Stage
                 </span>
                 <div
                   role="navigation"
@@ -299,20 +242,14 @@ export const CommandCenterView: React.FC = () => {
                               setActiveScreen(stage.target);
                             }
                           }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction ${
                             isCrimsonAlertStage
-                              ? 'bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C] font-semibold shadow-2xs'
+                              ? 'bg-critical-container border-critical/40 text-on-critical-container font-semibold'
                               : isActiveStage
-                                ? 'bg-primary-container border-primary-interaction text-primary font-semibold'
+                                ? 'bg-primary-container border-primary-interaction/35 text-primary font-semibold'
                                 : 'bg-surface border-border text-text-secondary hover:bg-surface-secondary hover:text-text-primary'
                           }`}
                         >
-                          {isCrimsonAlertStage && (
-                            <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#DC2626] opacity-75" />
-                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#DC2626]" />
-                            </span>
-                          )}
                           <span>{stage.label}</span>
                         </button>
                         {index < PIPELINE_STAGES.length - 1 && (
@@ -330,12 +267,11 @@ export const CommandCenterView: React.FC = () => {
               </div>
             </div>
 
-            {/* Single High-Contrast Primary Card CTA (No duplicate + New decision button) */}
-            <div className="pt-2 border-t border-border/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setActiveScreen('monitor')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-lg font-label text-[13px] font-semibold shadow-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction focus-visible:ring-offset-2 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-text-primary hover:bg-text-primary/90 text-on-primary rounded-lg font-label text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction focus-visible:ring-offset-2 whitespace-nowrap shrink-0"
               >
                 <span>Inspect regression cascade</span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -353,31 +289,25 @@ export const CommandCenterView: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Panel (~40-42%): 10/10 Kinetic 3D Spatial Core */}
-          <div className="lg:col-span-5 p-3 lg:p-4 bg-[#0B1120] lg:border-l border-t lg:border-t-0 border-border flex flex-col">
-            <Core3DErrorBoundary fallback={coreFallback}>
-              <Suspense fallback={coreFallback}>
-                <LivingDecisionCore3D
-                  decisions={decisions}
-                  selectedDecisionId={selectedDecision?.id ?? null}
-                  hoveredDecisionId={hoveredDecision?.id ?? null}
-                  onHoverDecision={setHoveredDecision}
-                  onSelectDecision={(dec) => setSelectedDecisionId(dec.id)}
-                  onOpenDecisionWorkspace={navigateToDecision}
-                />
-              </Suspense>
-            </Core3DErrorBoundary>
+          {/* Right Panel (5 cols): Light-First Portfolio Exposure & Criterion Readiness Canvas */}
+          <div className="lg:col-span-5 lg:border-l border-t lg:border-t-0 border-border flex flex-col">
+            <DecisionExposureCanvas
+              decisions={decisions}
+              selectedDecisionId={selectedDecision?.id ?? null}
+              onHoverDecision={setHoveredDecision}
+              onSelectDecision={(dec) => setSelectedDecisionId(dec.id)}
+              onOpenDecisionWorkspace={navigateToDecision}
+            />
           </div>
         </div>
       </motion.section>
 
-      {/* Bottom 4-Column KPI Strip with Embedded Micro-Visualizations & Alert Hierarchy */}
+      {/* 4-Column Risk & Exposure KPI Strip */}
       <section
         aria-label="Decision summary metrics"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
       >
-        {/* 1. Active decisions */}
-        <article className="bg-surface border border-border rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+        <article className="bg-surface border border-border rounded-xl p-4 flex flex-col justify-between gap-3">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-label text-[12px] font-semibold text-text-secondary">
               Active decisions
@@ -389,70 +319,78 @@ export const CommandCenterView: React.FC = () => {
               {activeCount}
             </p>
             <p className="font-mono text-[11px] text-text-secondary mt-1 tabular-nums">
-              {reopenedCount} reopened, {evaluationCount} in evaluation
+              {reopenedCount} reopened · {evaluationCount} in evaluation
             </p>
           </div>
-          {/* Segmented Horizontal Progress Bar */}
-          <div className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary" aria-hidden="true">
+          <div
+            className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary"
+            aria-hidden="true"
+          >
             {reopenedCount > 0 && (
               <div
-                className="h-full bg-[#DC2626] rounded-full"
-                style={{ width: `${Math.max(15, (reopenedCount / Math.max(activeCount, 1)) * 100)}%` }}
+                className="h-full bg-critical rounded-full"
+                style={{
+                  width: `${Math.max(15, (reopenedCount / Math.max(activeCount, 1)) * 100)}%`,
+                }}
               />
             )}
             {evaluationCount > 0 && (
               <div
                 className="h-full bg-primary-interaction rounded-full"
-                style={{ width: `${Math.max(15, (evaluationCount / Math.max(activeCount, 1)) * 100)}%` }}
+                style={{
+                  width: `${Math.max(15, (evaluationCount / Math.max(activeCount, 1)) * 100)}%`,
+                }}
               />
             )}
           </div>
         </article>
 
-        {/* 2. Pending reviews */}
-        <article className="bg-surface border border-border rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+        <article className="bg-surface border border-border rounded-xl p-4 flex flex-col justify-between gap-3">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-label text-[12px] font-semibold text-text-secondary">
-              Pending reviews
+              Pending human gates
             </h2>
-            <UserCheck className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
+            <UserCheck className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
           </header>
           <div>
             <p className="font-headline text-[28px] leading-[32px] font-bold text-text-primary tabular-nums">
               {pendingReviewsTotal}
             </p>
             <p className="font-mono text-[11px] text-text-secondary mt-1 tabular-nums">
-              {pendingDecisionGates > 0 ? '1 decision gate' : '0 decision gates'}, {pendingExperiments}{' '}
-              {pendingExperiments === 1 ? 'experiment' : 'experiments'}
+              {pendingDecisionGates} {pendingDecisionGates === 1 ? 'decision' : 'decisions'} ·{' '}
+              {pendingExperiments} {pendingExperiments === 1 ? 'experiment' : 'experiments'}
             </p>
           </div>
-          {/* Segmented Horizontal Progress Bar */}
-          <div className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary" aria-hidden="true">
-            {pendingDecisionGates > 0 && <div className="h-full flex-1 bg-[#D97706] rounded-full" />}
-            {pendingExperiments > 0 && <div className="h-full flex-1 bg-primary-interaction rounded-full" />}
-            {pendingReviewsTotal === 0 && <div className="h-full w-full bg-[#059669] rounded-full" />}
+          <div
+            className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary"
+            aria-hidden="true"
+          >
+            {pendingDecisionGates > 0 && <div className="h-full flex-1 bg-warning rounded-full" />}
+            {pendingExperiments > 0 && (
+              <div className="h-full flex-1 bg-primary-interaction rounded-full" />
+            )}
+            {pendingReviewsTotal === 0 && <div className="h-full w-full bg-success rounded-full" />}
           </div>
         </article>
 
-        {/* 3. Requiring revalidation (Elevated Alert State) */}
         <article
-          className={`rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-3 transition-colors ${
+          className={`rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors ${
             reopenedCount > 0
-              ? 'bg-[#FEF2F2]/60 border-[1.5px] border-[#FCA5A5]'
+              ? 'bg-critical-container/45 border border-critical/35'
               : 'bg-surface border border-border'
           }`}
         >
           <header className="flex items-center justify-between gap-2">
             <h2
               className={`font-label text-[12px] font-semibold ${
-                reopenedCount > 0 ? 'text-[#DC2626]' : 'text-text-secondary'
+                reopenedCount > 0 ? 'text-critical' : 'text-text-secondary'
               }`}
             >
               Requiring revalidation
             </h2>
             <AlertOctagon
               className={`w-4 h-4 shrink-0 ${
-                reopenedCount > 0 ? 'text-[#DC2626]' : 'text-[#059669]'
+                reopenedCount > 0 ? 'text-critical' : 'text-success'
               }`}
               aria-hidden="true"
             />
@@ -460,31 +398,32 @@ export const CommandCenterView: React.FC = () => {
           <div>
             <p
               className={`font-headline text-[28px] leading-[32px] font-bold tabular-nums ${
-                reopenedCount > 0 ? 'text-[#DC2626]' : 'text-[#059669]'
+                reopenedCount > 0 ? 'text-critical' : 'text-success'
               }`}
             >
               {reopenedCount}
             </p>
             <p
               className={`font-mono text-[11px] mt-1 ${
-                reopenedCount > 0 ? 'text-[#B91C1C]' : 'text-text-secondary'
+                reopenedCount > 0 ? 'text-on-critical-container' : 'text-text-secondary'
               }`}
             >
-              {reopenedCount > 0 ? 'Pilot commitment withdrawn' : 'All criteria passing'}
+              {reopenedCount > 0
+                ? 'Failing evidence gate active'
+                : 'All tracked commitments verified'}
             </p>
           </div>
           <div
-            className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-[#FECACA]/60"
+            className="flex items-center gap-1 h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary"
             aria-hidden="true"
           >
             <div
-              className={`h-full rounded-full ${reopenedCount > 0 ? 'bg-[#DC2626] w-full' : 'bg-[#059669] w-full'}`}
+              className={`h-full rounded-full w-full ${reopenedCount > 0 ? 'bg-critical' : 'bg-success'}`}
             />
           </div>
         </article>
 
-        {/* 4. Capital exposure (Stacked Dual-Color Risk vs Safe Bar Chart) */}
-        <article className="bg-surface border border-border rounded-xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+        <article className="bg-surface border border-border rounded-xl p-4 flex flex-col justify-between gap-3">
           <header className="flex items-center justify-between gap-2">
             <h2 className="font-label text-[12px] font-semibold text-text-secondary">
               Capital exposure
@@ -496,41 +435,39 @@ export const CommandCenterView: React.FC = () => {
               {formatINR(totalExposure)}
             </p>
             <p className="font-mono text-[11px] text-text-secondary mt-1 tabular-nums">
-              {formatINR(regressionExposure)} linked to regression
+              {formatINR(regressionExposure)} exposed or paused
             </p>
           </div>
-          {/* Stacked Dual-Color Bar Chart: At Risk (Amber/Crimson) vs Safe (Slate) */}
           <div className="flex flex-col gap-1">
             <div
-              className="flex h-1.5 w-full rounded-full overflow-hidden bg-slate-200"
+              className="flex h-1.5 w-full rounded-full overflow-hidden bg-surface-secondary"
               role="img"
               aria-label={`${formatINR(regressionExposure)} at risk, ${formatINR(safeExposure)} unaffected`}
             >
               {regressionExposure > 0 && (
-                <div
-                  className="h-full bg-[#DC2626]"
-                  style={{ width: `${riskExposurePct}%` }}
-                />
+                <div className="h-full bg-critical" style={{ width: `${riskExposurePct}%` }} />
               )}
               {safeExposure > 0 && (
                 <div
-                  className="h-full bg-slate-400"
+                  className="h-full bg-border-strong"
                   style={{ width: `${100 - riskExposurePct}%` }}
                 />
               )}
             </div>
             <div className="flex items-center justify-between font-mono text-[10px] text-text-muted tabular-nums">
-              <span className="text-[#B91C1C] font-medium">{formatINR(regressionExposure)} at risk</span>
+              <span className="text-on-critical-container font-medium">
+                {formatINR(regressionExposure)} at risk
+              </span>
               <span>{formatINR(safeExposure)} safe</span>
             </div>
           </div>
         </article>
       </section>
 
-      {/* Attention Queue */}
+      {/* Urgency-Ranked Attention Queue */}
       <section
         aria-label="Attention queue"
-        className="bg-surface border border-border rounded-xl shadow-2xs overflow-hidden"
+        className="bg-surface border border-border rounded-xl overflow-hidden"
       >
         <div className="px-5 py-3 bg-surface border-b border-border flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
@@ -545,52 +482,56 @@ export const CommandCenterView: React.FC = () => {
         </div>
 
         <div className="divide-y divide-border">
-          {regressionDecisions.map((dec) => (
-            <div
-              key={dec.id}
-              className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#FEF2F2]/35"
-            >
-              <div className="flex items-start gap-3.5 min-w-0">
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] font-mono text-[10px] font-semibold shrink-0 mt-0.5"
-                >
-                  <XCircle className="w-3 h-3" aria-hidden="true" />
-                  <span>REGRESSION</span>
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-title text-[14px] font-semibold text-text-primary">
-                      {dec.shortTitle}
-                    </h3>
-                    <span className="font-mono text-[11px] text-text-secondary tabular-nums">
-                      {dec.id} · {formatINR(dec.budget)} · {dec.timeline}
-                    </span>
+          {regressionDecisions.map((dec) => {
+            const failNote =
+              dec.acceptanceCriteria.find((c) => c.status === 'FAIL')?.causalSummary ??
+              dec.consequencesSummary;
+            return (
+              <div
+                key={dec.id}
+                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-critical-container/30"
+              >
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-critical-container text-on-critical-container border border-critical/25 font-mono text-[10px] font-semibold shrink-0 mt-0.5"
+                  >
+                    <XCircle className="w-3 h-3" aria-hidden="true" />
+                    <span>REGRESSION</span>
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-title text-[14px] font-semibold text-text-primary">
+                        {dec.shortTitle}
+                      </h3>
+                      <span className="font-mono text-[11px] text-text-secondary tabular-nums">
+                        {dec.id} · {formatINR(dec.budget)} · {dec.timeline}
+                      </span>
+                    </div>
+                    <p className="font-body text-[13px] text-text-secondary mt-0.5 max-w-prose">
+                      {failNote}
+                    </p>
                   </div>
-                  <p className="font-body text-[13px] text-text-secondary mt-0.5 max-w-prose">
-                    DentCare Clinic withdrew their pilot commitment. Verified pilot count dropped
-                    from 3 to 2, failing acceptance criterion AC-04.
-                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveScreen('monitor')}
+                    className="inline-flex items-center justify-center px-3 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Inspect impact
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToDecision(dec.id)}
+                    className="inline-flex items-center justify-center px-3 py-1.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Review decision
+                  </button>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveScreen('monitor')}
-                  className="inline-flex items-center justify-center px-3 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
-                >
-                  Inspect impact
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToDecision(dec.id)}
-                  className="inline-flex items-center justify-center px-3 py-1.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
-                >
-                  Review decision
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
 
           {approvalExperiments.map((exp) => (
             <div
@@ -600,7 +541,7 @@ export const CommandCenterView: React.FC = () => {
               <div className="flex items-start gap-3.5 min-w-0">
                 <span
                   role="status"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] font-mono text-[10px] font-semibold shrink-0 mt-0.5"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning-container text-on-warning-container border border-warning/25 font-mono text-[10px] font-semibold shrink-0 mt-0.5"
                 >
                   <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                   <span>APPROVAL</span>
@@ -615,8 +556,7 @@ export const CommandCenterView: React.FC = () => {
                     </span>
                   </div>
                   <p className="font-body text-[13px] text-text-secondary mt-0.5 max-w-prose">
-                    Prepared to recover 1 verified dental clinic pilot commitment. Requires founder
-                    approval before activating the public interview token.
+                    {exp.description} Requires founder approval before activating participant link.
                   </p>
                 </div>
               </div>
@@ -633,9 +573,9 @@ export const CommandCenterView: React.FC = () => {
           ))}
 
           {regressionDecisions.length === 0 && approvalExperiments.length === 0 && (
-            <div className="px-5 py-4 flex items-center justify-between gap-4 bg-[#ECFDF5]/40">
+            <div className="px-5 py-4 flex items-center justify-between gap-4 bg-success-container/35">
               <div className="flex items-center gap-3">
-                <CheckCircle className="w-4 h-4 text-[#059669] shrink-0" aria-hidden="true" />
+                <CheckCircle className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
                 <div>
                   <p className="font-title text-[14px] font-semibold text-text-primary">
                     No urgent regressions or pending approvals
@@ -657,7 +597,7 @@ export const CommandCenterView: React.FC = () => {
         </div>
       </section>
 
-      {/* Active Decisions Table with Segmented Filter */}
+      {/* Active Decisions Table with Linear-Style Segmented Filter */}
       <section aria-label="Active decisions">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
           <div className="flex items-center gap-3 flex-wrap">
@@ -693,7 +633,7 @@ export const CommandCenterView: React.FC = () => {
                       <motion.span
                         layoutId="overview-decision-filter"
                         transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 bg-surface rounded-md shadow-2xs border border-border/80"
+                        className="absolute inset-0 bg-surface rounded-md border border-border"
                       />
                     )}
                     <span className="relative z-10">{tab.label}</span>
@@ -712,23 +652,38 @@ export const CommandCenterView: React.FC = () => {
           </button>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl overflow-x-auto shadow-2xs">
+        <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[680px]">
             <thead className="bg-surface-secondary/70 border-b border-border">
               <tr>
-                <th scope="col" className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
+                <th
+                  scope="col"
+                  className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary"
+                >
                   Decision
                 </th>
-                <th scope="col" className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
+                <th
+                  scope="col"
+                  className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary"
+                >
                   Acceptance tests
                 </th>
-                <th scope="col" className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
+                <th
+                  scope="col"
+                  className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary"
+                >
                   Status
                 </th>
-                <th scope="col" className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary text-right">
+                <th
+                  scope="col"
+                  className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary text-right"
+                >
                   Exposure
                 </th>
-                <th scope="col" className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary text-right">
+                <th
+                  scope="col"
+                  className="px-4 py-2.5 font-label text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary text-right"
+                >
                   Next action
                 </th>
               </tr>
@@ -737,8 +692,12 @@ export const CommandCenterView: React.FC = () => {
               {filteredDecisions.map((dec) => {
                 const passCount = dec.acceptanceCriteria.filter((c) => c.status === 'PASS').length;
                 const failCount = dec.acceptanceCriteria.filter((c) => c.status === 'FAIL').length;
-                const reviewCount = dec.acceptanceCriteria.filter((c) => c.status === 'REVIEW').length;
-                const unknownCount = dec.acceptanceCriteria.filter((c) => c.status === 'UNKNOWN').length;
+                const reviewCount = dec.acceptanceCriteria.filter(
+                  (c) => c.status === 'REVIEW'
+                ).length;
+                const unknownCount = dec.acceptanceCriteria.filter(
+                  (c) => c.status === 'UNKNOWN'
+                ).length;
                 const total = dec.acceptanceCriteria.length;
 
                 let testSummary = `${passCount}/${total} PASS`;
@@ -753,7 +712,9 @@ export const CommandCenterView: React.FC = () => {
                     onMouseLeave={() => setHoveredDecision(null)}
                     onClick={() => setSelectedDecisionId(dec.id)}
                     className={`cursor-pointer transition-colors duration-150 ${
-                      selectedDecision?.id === dec.id ? 'bg-primary-container/25' : 'hover:bg-surface-hover'
+                      selectedDecision?.id === dec.id
+                        ? 'bg-primary-container/30'
+                        : 'hover:bg-surface-hover'
                     }`}
                   >
                     <td className="px-4 py-3">
@@ -772,11 +733,11 @@ export const CommandCenterView: React.FC = () => {
                               key={ac.id}
                               className={`w-2.5 h-1.5 rounded-[2px] ${
                                 ac.status === 'PASS'
-                                  ? 'bg-[#059669]'
+                                  ? 'bg-success'
                                   : ac.status === 'FAIL'
-                                    ? 'bg-[#DC2626]'
+                                    ? 'bg-critical'
                                     : ac.status === 'REVIEW'
-                                      ? 'bg-[#D97706]'
+                                      ? 'bg-warning'
                                       : 'bg-border-strong'
                               }`}
                             />
@@ -821,9 +782,9 @@ export const CommandCenterView: React.FC = () => {
         </div>
       </section>
 
-      {/* Bottom 2-Column Split */}
+      {/* Bottom 2-Column Audit & Alerts Feed */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-6 bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3">
+        <div className="lg:col-span-6 bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-[14px] font-semibold text-text-primary">
               Recent evidence-change alerts
@@ -856,14 +817,12 @@ export const CommandCenterView: React.FC = () => {
           </ul>
         </div>
 
-        <div className="lg:col-span-6 bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3">
+        <div className="lg:col-span-6 bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-headline text-[14px] font-semibold text-text-primary">
               Recent agent activity
             </h2>
-            <span className="font-mono text-[11px] text-text-muted shrink-0">
-              Audit log
-            </span>
+            <span className="font-mono text-[11px] text-text-muted shrink-0">Audit log</span>
           </div>
           <ul className="divide-y divide-border">
             {activity.slice(0, 4).map((item, idx) => (
