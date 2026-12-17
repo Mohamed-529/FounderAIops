@@ -120,4 +120,4 @@ npm run test:e2e
 - [`docs/HUMAN_JUDGMENT_REPORT.md`](./docs/HUMAN_JUDGMENT_REPORT.md) — Version-bound approvals, stale-state guards & human-in-the-loop auditability
 - [`docs/RESPONSIBLE_AI_AND_PRIVACY.md`](./docs/RESPONSIBLE_AI_AND_PRIVACY.md) — Consent gates, zero internal leakage, withdrawal-to-regression loop & security hardening
 - [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — 10 Winning X-Factors, judging criteria alignment, 3-minute demo script & Devpost submission copy
-- [`PHASE_10_RELEASE_REPORT.md`](./PHASE_10_RELEASE_REPORT.md) — Historical results only
+- [Current verification and release limits](PHASE_12_1_RECOVERY.md)

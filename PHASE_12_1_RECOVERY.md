@@ -33,6 +33,8 @@ Verify persistence and recovery from an Atlas-connected environment using a disp
 
 ## Exact changed files
 
+This list describes the recovery commit. Superseded reports remain available in [the pre-cleanup tree](https://github.com/Mohamed-529/FounderAIops/tree/1cd59ce).
+
 - `BUSINESS_VALUE_BENCHMARK.md`
 - `CODEX_FINAL_VERIFICATION.md`
 - `FINAL_RELEASE_GATE.md`

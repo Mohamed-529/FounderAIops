@@ -8,7 +8,7 @@ TypeScript and production build passed. Automated results reached 59/59 and Chro
 
 ## Archived audit at 0f2c9c0
 
-The following findings and counts describe the pre-recovery repository only.
+The following findings and counts describe the pre-recovery repository only. Referenced historical reports are available in [Git history](https://github.com/Mohamed-529/FounderAIops/tree/1cd59ce).
 
 **NO-GO for an unqualified live submission.** Local workflow automation works. Live Gemini, Atlas durability and free judge access remain unverified. A passing threshold can still mark a commitment APPROVED without a founder decision. Historical graph views cannot reconstruct arbitrary past states.
 
