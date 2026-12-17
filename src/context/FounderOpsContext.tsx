@@ -46,6 +46,7 @@ interface FounderOpsContextValue {
   getAuthHeaders: (extra?: Record<string, string>) => Record<string, string>;
   logout: () => Promise<void>;
   loginWithPasscode: (email: string, passcode: string, founderName?: string) => Promise<{ ok: boolean; error?: string }>;
+  quickSignIn: () => Promise<{ ok: boolean; error?: string }>;
   refreshFromBackend: () => Promise<void>;
   navigateToDecision: (decisionId: string) => void;
   navigateToExperiment: (experimentId: string) => void;
@@ -150,6 +151,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [authRequired, setAuthRequired] = useState<boolean>(false);
   const [showSignInReveal, setShowSignInReveal] = useState<boolean>(false);
   const hasPlayedRevealRef = useRef<boolean>(false);
+  const demoWorkspaceAvailableRef = useRef<boolean>(false);
   const authTokenRef = useRef<string | null>(null);
   const authUserRef = useRef<AuthenticatedUser | null>(null);
 
@@ -282,8 +284,9 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       try {
         const statusRes = await fetch('/api/v1/auth/status');
-        const statusData = statusRes.ok ? await statusRes.json() : { authRequired: false };
+        const statusData = statusRes.ok ? await statusRes.json() : { authRequired: false, demoWorkspaceAvailable: true };
         if (!mounted) return;
+        demoWorkspaceAvailableRef.current = Boolean(statusData.demoWorkspaceAvailable);
 
         if (statusData.authRequired || new URLSearchParams(location.search).has('signin')) {
           setAuthRequired(true);
@@ -366,6 +369,42 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     },
     [refreshFromBackendWithToken]
   );
+
+  const quickSignIn = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      let res = await fetch(
+        demoWorkspaceAvailableRef.current ? '/api/v1/auth/demo-session' : '/api/v1/auth/quick-session',
+        { method: 'POST' }
+      );
+      if (res.status === 403 && demoWorkspaceAvailableRef.current) {
+        demoWorkspaceAvailableRef.current = false;
+        res = await fetch('/api/v1/auth/quick-session', { method: 'POST' });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token || !data.user) {
+        return { ok: false, error: data.error || 'One-click sign-in failed.' };
+      }
+      authTokenRef.current = data.token;
+      authUserRef.current = data.user;
+      setIsLoading(true);
+      if (!hasPlayedRevealRef.current) {
+        hasPlayedRevealRef.current = true;
+        setActiveScreenState('overview');
+        if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+          window.history.replaceState({ screen: 'overview' }, '', '/');
+        }
+        setShowSignInReveal(true);
+      }
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+      setAuthRequired(false);
+      setApiError(null);
+      await refreshFromBackendWithToken(data.token, data.user?.workspaceId);
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Network error during one-click sign-in.' };
+    }
+  }, [refreshFromBackendWithToken]);
 
   // Derive alerts strictly from authoritative backend decisions & evidence state
   const alerts = useMemo<EvidenceAlert[]>(() => {
@@ -725,6 +764,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dismissSignInReveal,
         getAuthHeaders,
         loginWithPasscode,
+        quickSignIn,
         logout,
         refreshFromBackend,
         navigateToDecision,

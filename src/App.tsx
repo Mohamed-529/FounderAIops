@@ -5,6 +5,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { MotionConfig } from 'motion/react';
+import { LogIn } from 'lucide-react';
 import { FounderOpsProvider, useFounderOps } from './context/FounderOpsContext';
 import { AppShell } from './components/AppShell';
 import { NewDecisionDrawer } from './components/NewDecisionDrawer';
@@ -26,7 +27,7 @@ const DecisionMonitorView = React.lazy(async () => ({
 }));
 
 function WorkspaceSignInGate() {
-  const { loginWithPasscode } = useFounderOps();
+  const { loginWithPasscode, quickSignIn } = useFounderOps();
   const [email, setEmail] = useState('');
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState('');
@@ -41,6 +42,16 @@ function WorkspaceSignInGate() {
     const res = await loginWithPasscode(email, passcode, registering ? name : undefined);
     if (!res.ok) {
       setError(res.error || 'Sign-in failed.');
+    }
+    setSubmitting(false);
+  };
+
+  const handleQuickSignIn = async () => {
+    setSubmitting(true);
+    setError(null);
+    const res = await quickSignIn();
+    if (!res.ok) {
+      setError(res.error || 'One-click login failed.');
     }
     setSubmitting(false);
   };
@@ -112,10 +123,25 @@ function WorkspaceSignInGate() {
         >
           {submitting ? 'Please wait…' : registering ? 'Create workspace' : 'Sign in'}
         </button>
-        <button type="button" disabled={submitting} className="min-h-11 text-primary-interaction font-medium"
-          onClick={() => { setRegistering(!registering); setError(null); setPasscode(''); }}>
-          {registering ? 'Already registered? Sign in' : 'Create a founder account'}
-        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <button
+            type="button"
+            disabled={submitting}
+            className="w-full sm:w-auto sm:flex-1 min-h-[44px] px-3.5 py-2 rounded-lg border border-border bg-surface hover:bg-surface-secondary text-primary-interaction font-label text-[14px] font-medium transition-colors whitespace-nowrap"
+            onClick={() => { setRegistering(!registering); setError(null); setPasscode(''); }}
+          >
+            {registering ? 'Already registered? Sign in' : 'Create a founder account'}
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleQuickSignIn}
+            className="w-full sm:w-auto shrink-0 min-h-[44px] px-3.5 py-2 rounded-lg border border-primary-interaction/30 bg-primary-container/60 hover:bg-primary-container text-primary font-label text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>One-click login</span>
+          </button>
+        </div>
       </form>
     </div>
   );

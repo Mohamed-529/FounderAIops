@@ -42,10 +42,13 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   } = useFounderOps();
 
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [infoModal, setInfoModal] = useState<'controls' | 'help' | null>(null);
+
+  const isDesktopExpanded = sidebarHovered || profileOpen;
 
   // Global Cmd+K / Ctrl+K shortcut for Linear-style Command Palette
   useEffect(() => {
@@ -127,18 +130,24 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const firstRegressedDecisionId =
     decisions.find((d) => d.status === 'REVALIDATION')?.id ?? decisions[0]?.id ?? 'DEC-01';
 
-  const renderSidebarContent = () => (
+  const renderSidebarContent = (isExpanded: boolean) => (
     <>
       <div>
-        <div className="h-14 px-4 flex items-center gap-2.5 border-b border-border">
-          <svg className="w-7 h-7 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="6" fill="#0F172A" />
-            <rect x="6" y="7" width="16" height="3.2" rx="1.2" fill="#FFFFFF" />
-            <rect x="6" y="12.4" width="11" height="3.2" rx="1.2" fill="#A5B4FC" />
-            <rect x="6" y="17.8" width="16" height="3.2" rx="1.2" fill="#4F46E5" />
-          </svg>
-          <div className="min-w-0">
-            <span className="block font-headline text-[16px] font-bold text-text-primary leading-tight tracking-[-0.015em]">
+        <div className="h-14 px-3 flex items-center gap-2.5 border-b border-border overflow-hidden">
+          <div className="w-10 h-10 flex items-center justify-center shrink-0">
+            <svg className="w-7 h-7 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <rect width="28" height="28" rx="6" fill="#0F172A" />
+              <rect x="6" y="7" width="16" height="3.2" rx="1.2" fill="#FFFFFF" />
+              <rect x="6" y="12.4" width="11" height="3.2" rx="1.2" fill="#A5B4FC" />
+              <rect x="6" y="17.8" width="16" height="3.2" rx="1.2" fill="#4F46E5" />
+            </svg>
+          </div>
+          <div
+            className={`min-w-0 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+              isExpanded ? 'opacity-100 flex-1' : 'opacity-0 w-0 overflow-hidden pointer-events-none'
+            }`}
+          >
+            <span className="block font-headline text-[16px] font-bold text-text-primary leading-tight tracking-[-0.015em] whitespace-nowrap">
               FounderOps
             </span>
             <span className="block font-mono text-[12px] font-medium tracking-[0.01em] text-text-secondary truncate">
@@ -150,19 +159,31 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <div className="px-3 pt-3">
           <button
             type="button"
+            aria-label="Search"
+            title={!isExpanded ? 'Search (⌘K)' : undefined}
             onClick={() => {
               setMobileNavOpen(false);
               setCommandOpen(true);
             }}
-            className="w-full px-3 py-2 rounded-lg border border-border bg-background hover:bg-surface-secondary text-text-secondary flex items-center justify-between gap-2 text-[14px] transition-colors"
+            className={`h-10 rounded-lg border border-border bg-background hover:bg-surface-secondary text-text-secondary flex items-center text-[14px] transition-all duration-200 ease-out motion-reduce:transition-none ${
+              isExpanded ? 'w-full px-3 justify-between gap-2' : 'w-10 px-0 justify-center'
+            }`}
           >
             <span className="flex items-center gap-2 min-w-0">
               <Search className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
-              <span className="truncate">Search</span>
+              <span
+                className={`truncate transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                  isExpanded ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden pointer-events-none'
+                }`}
+              >
+                Search
+              </span>
             </span>
-            <kbd className="font-mono text-[12px] text-text-muted px-1.5 py-0.5 rounded bg-surface border border-border shrink-0">
-              ⌘K
-            </kbd>
+            {isExpanded && (
+              <kbd className="font-mono text-[12px] text-text-muted px-1.5 py-0.5 rounded bg-surface border border-border shrink-0">
+                ⌘K
+              </kbd>
+            )}
           </button>
         </div>
 
@@ -173,19 +194,29 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               <button
                 key={item.id}
                 type="button"
+                aria-label={item.label}
+                title={!isExpanded ? item.label : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-label text-[15px] font-medium transition-colors duration-150 whitespace-nowrap border ${
+                className={`h-10 flex items-center rounded-lg font-label text-[15px] font-medium transition-colors duration-150 whitespace-nowrap border ${
+                  isExpanded ? 'w-full px-3 justify-between' : 'w-10 px-0 justify-center'
+                } ${
                   isActive
-                    ? 'bg-primary-container/80 border-primary-interaction/20 text-primary'
+                    ? 'bg-primary-container/85 border-primary-interaction/25 text-primary shadow-2xs'
                     : 'border-transparent text-text-secondary hover:bg-surface-secondary hover:text-text-primary'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
+                <span className={`flex items-center min-w-0 ${isExpanded ? 'gap-2.5' : 'gap-0'}`}>
                   {item.icon}
-                  <span>{item.label}</span>
+                  <span
+                    className={`transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                      isExpanded ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden pointer-events-none'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
                 </span>
-                {typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
+                {isExpanded && typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
                   <span
                     role="status"
                     className="font-mono text-[12px] font-semibold text-text-secondary tabular-nums"
@@ -193,11 +224,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     {item.badgeCount}
                   </span>
                 )}
-                {item.hasRegressionDot && (
+                {isExpanded && item.hasRegressionDot && (
                   <span
                     aria-hidden="true"
                     title="Regression alert active"
-                    className="inline-block w-2 h-2 rounded-full bg-critical"
+                    className="inline-block w-2 h-2 rounded-full bg-critical shrink-0"
                   />
                 )}
               </button>
@@ -209,14 +240,22 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <div className="p-3 border-t border-border">
         <button
           type="button"
+          aria-label={founderDisplayName}
+          title={!isExpanded ? founderDisplayName : undefined}
           onClick={() => setProfileOpen((o) => !o)}
-          className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-surface-secondary transition-colors duration-150 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction"
+          className={`flex items-center rounded-lg hover:bg-surface-secondary transition-colors duration-150 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-interaction ${
+            isExpanded ? 'w-full p-2 justify-between gap-2' : 'w-10 h-10 p-0 justify-center'
+          }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className={`flex items-center min-w-0 ${isExpanded ? 'gap-2.5' : 'gap-0'}`}>
             <div className="w-8 h-8 rounded-md bg-primary-interaction text-on-primary-interaction flex items-center justify-center font-label text-[12px] font-semibold shrink-0">
               {initials}
             </div>
-            <div className="min-w-0">
+            <div
+              className={`min-w-0 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                isExpanded ? 'opacity-100' : 'opacity-0 w-0 overflow-hidden pointer-events-none'
+              }`}
+            >
               <span className="block font-label text-[14px] font-semibold text-text-primary truncate">
                 {founderDisplayName}
               </span>
@@ -225,10 +264,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               </span>
             </div>
           </div>
-          <ChevronsUpDown className="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true" />
+          {isExpanded && (
+            <ChevronsUpDown className="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true" />
+          )}
         </button>
 
-        {profileOpen && (
+        {isExpanded && profileOpen && (
           <div className="mt-1.5 p-1.5 bg-surface border border-border rounded-lg shadow-md flex flex-col gap-0.5">
             <button
               type="button"
@@ -240,19 +281,26 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             >
               Workspace controls
             </button>
-            <button type="button" className="text-left px-2.5 py-2 rounded hover:bg-surface-secondary text-sm"
-              onClick={() => void logout()}>Sign out</button>
-            {canReset && (<button
+            <button
               type="button"
-              onClick={() => {
-                setProfileOpen(false);
-                void resetDemoData();
-              }}
-              className="text-left px-2.5 py-2 rounded hover:bg-surface-secondary text-[14px] text-text-primary flex items-center gap-2"
+              className="text-left px-2.5 py-2 rounded hover:bg-surface-secondary text-sm"
+              onClick={() => void logout()}
             >
-              <RotateCcw className="w-4 h-4 text-text-secondary" aria-hidden="true" />
-              <span>Reset workspace scenario</span>
-            </button>)}
+              Sign out
+            </button>
+            {canReset && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen(false);
+                  void resetDemoData();
+                }}
+                className="text-left px-2.5 py-2 rounded hover:bg-surface-secondary text-[14px] text-text-primary flex items-center gap-2"
+              >
+                <RotateCcw className="w-4 h-4 text-text-secondary" aria-hidden="true" />
+                <span>Reset workspace scenario</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -271,9 +319,24 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
   return (
     <div className="min-h-screen flex bg-background">
-      {/* Persistent Desktop Sidebar */}
-      <aside className="hidden lg:flex w-60 shrink-0 min-h-screen bg-surface border-r border-border flex-col justify-between sticky top-0 h-screen">
-        {renderSidebarContent()}
+      {/* Fixed 64px spacer preserves main content horizontal footprint */}
+      <div className="hidden lg:block w-16 shrink-0" aria-hidden="true" />
+
+      {/* Collapsible Hover-Expand Desktop Sidebar (overlays main content cleanly without reflow) */}
+      <aside
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseMove={() => {
+          if (!sidebarHovered) setSidebarHovered(true);
+        }}
+        onMouseLeave={() => {
+          setSidebarHovered(false);
+          setProfileOpen(false);
+        }}
+        className={`hidden lg:flex fixed left-0 top-0 bottom-0 z-40 bg-surface border-r border-border flex-col justify-between overflow-hidden transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
+          isDesktopExpanded ? 'w-[240px] shadow-lg' : 'w-16 shadow-none'
+        }`}
+      >
+        {renderSidebarContent(isDesktopExpanded)}
       </aside>
 
       {/* Mobile Navigation Drawer */}
@@ -285,7 +348,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             aria-hidden="true"
           />
           <aside className="relative z-10 w-68 max-w-[84vw] bg-surface min-h-screen border-r border-border flex flex-col justify-between shadow-xl">
-            {renderSidebarContent()}
+            {renderSidebarContent(true)}
           </aside>
         </div>
       )}

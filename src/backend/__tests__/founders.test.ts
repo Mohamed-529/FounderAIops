@@ -203,4 +203,23 @@ test('isolated multi-founder API', async t => {
     `], { env: { ...env, SYNTHETIC: JSON.stringify(credentials) }, timeout: 30000 });
     assert.equal(child.status, 0);
   });
+  await t.test('quick-session creates isolated workspace even when admin passcode is set', async () => {
+    const q = await api('auth/quick-session', '', {}, 201);
+    assert.equal(q.user.role, 'founder');
+    assert.equal(q.user.demoMode, false);
+    assert.notEqual(q.user.workspaceId, ws);
+    assert.notEqual(q.user.workspaceId, 'ws-dental-demo-01');
+    assert.ok((await api('decisions', q.token)).length >= 3);
+    const graphNow = await api('monitor/graph', q.token);
+    assert.ok(graphNow.snapshots.length >= 2);
+    assert.equal(graphNow.nodes.find((n: any) => n.id === 'DEC-01')?.status, 'REVALIDATION');
+    const graphBefore = await api('monitor/graph?version=v1.2', q.token);
+    assert.equal(graphBefore.nodes.find((n: any) => n.id === 'DEC-01')?.status, 'APPROVED');
+    assert.equal(graphBefore.nodes.find((n: any) => n.id === 'DEC-02')?.status, 'APPROVED');
+    assert.ok((await api('audit', q.token)).length >= 2);
+    await api('decisions', q.token, undefined, 403, { 'X-Workspace-ID': ws });
+    await api('decisions', q.token, undefined, 403, { 'X-Workspace-ID': 'ws-dental-demo-01' });
+    await api('decisions/ONLY-B/falsify', q.token, {}, 404);
+    await api('auth/demo-session', '', {}, 403);
+  });
 });

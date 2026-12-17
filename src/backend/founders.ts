@@ -1,7 +1,7 @@
 import { randomUUID, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { WORKSPACE_USERS, type AuthPrincipal } from './auth.ts';
-import { createDefaultDb, dbInstance, type AppDatabase } from './persistence.ts';
+import { captureGraphs, createDefaultDb, dbInstance, type AppDatabase } from './persistence.ts';
 
 export type Identity = Pick<AuthPrincipal, 'userId'|'email'|'workspaceId'|'founderName'|'role'>;
 export interface FounderAccount {
@@ -66,6 +66,81 @@ export function provisionJudge() {
       db.experiments.push({ ...e, workspaceId, activeToken: undefined, shareUrl: '' });
     }
   }, { requireCurrentRevision: true });
+}
+
+export async function createQuickSession(): Promise<Identity> {
+  const salt = randomBytes(16).toString('hex');
+  const digest = (await derive(randomBytes(32).toString('hex'), salt)).toString('hex');
+  const fixture = createDefaultDb();
+  const workspaceId = 'ws-' + randomUUID();
+  const identity: Identity = {
+    userId: randomUUID(),
+    workspaceId,
+    email: `quick-${randomBytes(8).toString('hex')}@guest.founderops.invalid`,
+    founderName: 'Guest Founder',
+    role: 'founder',
+  };
+  const afterDecisions = fixture.decisions
+    .filter(d => d.workspaceId === 'ws-dental-demo-01')
+    .map(d => structuredClone({ ...d, workspaceId }));
+  const beforeDecisions = structuredClone(afterDecisions);
+  for (const dec of beforeDecisions) {
+    if (dec.id === 'DEC-01') {
+      dec.status = 'APPROVED';
+      const ev07 = dec.evidence.find(e => e.id === 'EV-07');
+      if (ev07) {
+        ev07.status = 'VERIFIED';
+        ev07.accepted = true;
+      }
+      const ac04 = dec.acceptanceCriteria.find(c => c.id === 'AC-04');
+      if (ac04) {
+        ac04.currentCount = 3;
+        ac04.status = 'PASS';
+        ac04.causalSummary = 'AC-04 PASSED: 3/3 verified clinic pilots active.';
+      }
+      const asm04 = dec.assumptions.find(a => a.id === 'ASM-04');
+      if (asm04) asm04.status = 'VALID';
+    } else if (dec.id === 'DEC-02') {
+      dec.status = 'APPROVED';
+      const ac05 = dec.acceptanceCriteria.find(c => c.id === 'AC-05');
+      if (ac05) {
+        ac05.currentCount = 1;
+        ac05.status = 'PASS';
+        ac05.causalSummary = 'AC-05 PASSED: Parent decision DEC-01 is APPROVED.';
+      }
+      const asm05 = dec.assumptions.find(a => a.id === 'ASM-05');
+      if (asm05) asm05.status = 'VALID';
+    }
+  }
+  dbInstance.commit(db => {
+    (db.founders ??= []).push({ identity, salt, digest });
+    db.workspaces.push({ workspaceId, founderName: identity.founderName, workspaceName: 'Quick Demo Workspace' });
+    db.decisions.push(...beforeDecisions);
+    for (const e of fixture.experiments.filter(e => e.workspaceId === 'ws-dental-demo-01')) {
+      db.experiments.push({ ...e, workspaceId, activeToken: undefined, shareUrl: '' });
+    }
+    captureGraphs(db);
+    db.decisions = [...db.decisions.filter(d => d.workspaceId !== workspaceId), ...afterDecisions];
+    db.auditEvents.unshift(
+      {
+        id: `AUD-${randomUUID()}`,
+        workspaceId,
+        action: 'EXPERIMENT_PREPARED',
+        meta: 'Prepared targeted revalidation experiment EXP-05 (awaiting founder approval)',
+        timestamp: new Date().toISOString(),
+        actor: 'Regression Engine',
+      },
+      {
+        id: `AUD-${randomUUID()}`,
+        workspaceId,
+        action: 'REGRESSION_CASCADE_DETECTED',
+        meta: 'DentCare Clinic (EV-07) withdrew -> AC-04 FAIL (2/3) -> DEC-01 REOPENED & DEC-02 PAUSED',
+        timestamp: new Date().toISOString(),
+        actor: 'Regression Engine',
+      }
+    );
+  }, { requireCurrentRevision: true });
+  return identity;
 }
 
 function limit(key: string, fallback: number) {

@@ -1,4 +1,4 @@
-import { authenticate, judge, lookup, provisionJudge, register, registration, reserveAI, type Identity } from './founders.ts';
+import { authenticate, createQuickSession, judge, lookup, provisionJudge, register, registration, reserveAI, type Identity } from './founders.ts';
 import express from 'express';
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
@@ -441,6 +441,15 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const user = { ...identity, demoMode };
     res.json({ token: issueSessionToken(user), user });
   }
+
+  app.post('/api/v1/auth/quick-session', rateLimit('auth-quick', Math.min(5, rateLimitMax)), async (_req, res, next) => {
+    try {
+      const identity = await createQuickSession();
+      signedIn(res.status(201), identity);
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.post('/api/v1/auth/register', rateLimit('auth-register', Math.min(5, rateLimitMax)), async (req, res, next) => {
     const parsed = registration.safeParse(req.body);

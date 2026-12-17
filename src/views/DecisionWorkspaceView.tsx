@@ -6,8 +6,11 @@ import {
   FileSearch,
   FlaskConical,
   GitFork,
+  Loader2,
+  Plus,
   ShieldAlert,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { formatINR, useFounderOps } from '../context/FounderOpsContext';
 import { DecisionStatusBadge } from '../components/StatusBadge';
@@ -99,6 +102,16 @@ export const DecisionWorkspaceView: React.FC = () => {
   } | null>(null);
   const [whatIfLoading, setWhatIfLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showAddEvidence, setShowAddEvidence] = useState(false);
+  const [evTitle, setEvTitle] = useState('');
+  const [evExcerpt, setEvExcerpt] = useState('');
+  const [evSourceContent, setEvSourceContent] = useState('');
+  const [evSourceUrl, setEvSourceUrl] = useState('');
+  const [evSourceLabel, setEvSourceLabel] = useState('');
+  const [evAffects, setEvAffects] = useState('');
+  const [evSubmitting, setEvSubmitting] = useState(false);
+  const [evError, setEvError] = useState<string | null>(null);
+  const [evNotice, setEvNotice] = useState<string | null>(null);
   const [isXlDesktop, setIsXlDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(min-width: 1280px)').matches
@@ -126,6 +139,14 @@ export const DecisionWorkspaceView: React.FC = () => {
     setFalsificationReport(null);
     setWhatIfResult(null);
     setActionError(null);
+    setShowAddEvidence(false);
+    setEvError(null);
+    setEvNotice(null);
+    const defaultCrit =
+      selectedDecision?.acceptanceCriteria.find((c) => c.status === 'FAIL')?.id ??
+      selectedDecision?.acceptanceCriteria[0]?.id ??
+      '';
+    setEvAffects(defaultCrit);
   }, [selectedDecision?.id]);
 
   useEffect(() => {
@@ -324,6 +345,59 @@ export const DecisionWorkspaceView: React.FC = () => {
     setChallengeNote('');
   };
 
+  const handleIngestEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDecision) return;
+    const targetCriterion =
+      evAffects.trim() ||
+      selectedDecision.acceptanceCriteria[0]?.id ||
+      'AC-01';
+    if (!evSourceContent.trim() && !evSourceUrl.trim()) {
+      setEvError('Provide source transcript text or a public HTTPS source URL for provenance verification.');
+      return;
+    }
+    setEvSubmitting(true);
+    setEvError(null);
+    setEvNotice(null);
+    try {
+      const payload: Record<string, unknown> = {
+        title: evTitle.trim(),
+        excerpt: evExcerpt.trim(),
+        affects: targetCriterion,
+      };
+      if (evSourceContent.trim()) payload.sourceContent = evSourceContent.trim();
+      if (evSourceUrl.trim()) payload.sourceUrl = evSourceUrl.trim();
+      if (evSourceLabel.trim()) payload.sourceLabel = evSourceLabel.trim();
+
+      const res = await fetch(`/api/v1/decisions/${encodeURIComponent(selectedDecision.id)}/evidence`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEvError(data.error || 'Failed to verify and ingest evidence.');
+        return;
+      }
+      setEvTitle('');
+      setEvExcerpt('');
+      setEvSourceContent('');
+      setEvSourceUrl('');
+      setEvSourceLabel('');
+      setShowAddEvidence(false);
+      setEvNotice(
+        data.routedToDisagreementQueue
+          ? `Added ${data.evidenceId} as DISPUTED (${data.classification?.classification || 'REVIEW'}) and queued for founder review.`
+          : `Verified ${data.evidenceId} against source offsets [${data.provenance?.startOffset ?? 0}..${data.provenance?.endOffset ?? 0}].`
+      );
+      await refreshFromBackend();
+    } catch {
+      setEvError('Network error while verifying evidence.');
+    } finally {
+      setEvSubmitting(false);
+    }
+  };
+
   const decompositionStages = [
     {
       step: '01',
@@ -376,7 +450,7 @@ export const DecisionWorkspaceView: React.FC = () => {
       aria-label="Source-linked customer evidence"
       className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4"
     >
-      <div className="flex items-start justify-between gap-2 pb-3 border-b border-border">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-border">
         <div>
           <span className="font-mono text-[12px] font-semibold tracking-[0.04em] text-primary uppercase block">
             Source-Linked Evidence ({selectedDecision.evidence.length})
@@ -385,19 +459,189 @@ export const DecisionWorkspaceView: React.FC = () => {
             Verbatim quotes &amp; provenance
           </h3>
         </div>
-        {highlightedCriterionFilter && (
+        <div className="flex items-center gap-2 shrink-0">
+          {highlightedCriterionFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setHighlightedCriterionFilter(null);
+                setSelectedCriterionId(null);
+              }}
+              className="font-label text-[14px] font-semibold text-primary underline shrink-0"
+            >
+              Showing all ({selectedDecision.evidence.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
-              setHighlightedCriterionFilter(null);
-              setSelectedCriterionId(null);
+              setShowAddEvidence((open) => !open);
+              setEvError(null);
             }}
-            className="font-label text-[14px] font-semibold text-primary underline shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-lg border border-border bg-surface hover:bg-surface-secondary font-label text-[14px] font-medium text-text-primary transition-colors"
           >
-            Showing all ({selectedDecision.evidence.length})
+            {showAddEvidence ? (
+              <>
+                <X className="w-4 h-4" aria-hidden="true" />
+                <span>Cancel</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4 text-primary-interaction" aria-hidden="true" />
+                <span>Add evidence</span>
+              </>
+            )}
           </button>
-        )}
+        </div>
       </div>
+
+      {evNotice && (
+        <div role="status" className="px-3.5 py-2.5 rounded-lg bg-success-container text-on-success-container text-[14px] font-medium">
+          {evNotice}
+        </div>
+      )}
+
+      {showAddEvidence && (
+        <form
+          onSubmit={handleIngestEvidence}
+          className="p-4 rounded-xl bg-surface-secondary/50 border border-border flex flex-col gap-3.5"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ev-title" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+                Evidence title
+              </label>
+              <input
+                id="ev-title"
+                type="text"
+                required
+                minLength={2}
+                maxLength={200}
+                value={evTitle}
+                onChange={(e) => setEvTitle(e.target.value)}
+                placeholder="e.g., Customer discovery call #4"
+                className="w-full min-h-[40px] rounded-lg border border-border bg-surface px-3 py-1.5 text-[14px] text-text-primary"
+              />
+            </div>
+            <div>
+              <label htmlFor="ev-affects" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+                Target acceptance rule
+              </label>
+              {selectedDecision.acceptanceCriteria.length > 0 ? (
+                <select
+                  id="ev-affects"
+                  value={evAffects}
+                  onChange={(e) => setEvAffects(e.target.value)}
+                  className="w-full min-h-[40px] rounded-lg border border-border bg-surface px-3 py-1.5 text-[14px] text-text-primary"
+                >
+                  {selectedDecision.acceptanceCriteria.map((ac) => (
+                    <option key={ac.id} value={ac.id}>
+                      {ac.id} · {ac.label.slice(0, 48)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="ev-affects"
+                  type="text"
+                  required
+                  value={evAffects}
+                  onChange={(e) => setEvAffects(e.target.value)}
+                  placeholder="AC-01"
+                  className="w-full min-h-[40px] rounded-lg border border-border bg-surface px-3 py-1.5 text-[14px] text-text-primary"
+                />
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="ev-source-content" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+              Source transcript / document text
+            </label>
+            <textarea
+              id="ev-source-content"
+              rows={3}
+              value={evSourceContent}
+              onChange={(e) => setEvSourceContent(e.target.value)}
+              placeholder="Paste the email, interview transcript, or call note containing the exact quote..."
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[14px] text-text-primary"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="ev-excerpt" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+              Verbatim quote / excerpt
+            </label>
+            <textarea
+              id="ev-excerpt"
+              required
+              minLength={8}
+              rows={2}
+              value={evExcerpt}
+              onChange={(e) => setEvExcerpt(e.target.value)}
+              placeholder="Exact substring present inside the source text or URL above..."
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[14px] text-text-primary"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="ev-source-url" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+                Source URL (optional if text pasted)
+              </label>
+              <input
+                id="ev-source-url"
+                type="url"
+                value={evSourceUrl}
+                onChange={(e) => setEvSourceUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full min-h-[40px] rounded-lg border border-border bg-surface px-3 py-1.5 text-[14px] text-text-primary"
+              />
+            </div>
+            <div>
+              <label htmlFor="ev-source-label" className="block font-label text-[13px] font-medium text-text-primary mb-1">
+                Source label (optional)
+              </label>
+              <input
+                id="ev-source-label"
+                type="text"
+                maxLength={300}
+                value={evSourceLabel}
+                onChange={(e) => setEvSourceLabel(e.target.value)}
+                placeholder="e.g., Founder interview recording"
+                className="w-full min-h-[40px] rounded-lg border border-border bg-surface px-3 py-1.5 text-[14px] text-text-primary"
+              />
+            </div>
+          </div>
+
+          {evError && (
+            <div role="alert" className="p-3 rounded-lg bg-critical-container text-on-critical-container text-[13px]">
+              {evError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddEvidence(false);
+                setEvError(null);
+              }}
+              className="px-3.5 py-2 min-h-[40px] rounded-lg border border-border bg-surface hover:bg-surface-hover font-label text-[14px] font-medium text-text-primary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={evSubmitting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[14px] font-semibold"
+            >
+              {evSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              <span>Verify &amp; add evidence</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {highlightedCriterionFilter && (
         <div className="px-3.5 py-2.5 rounded-lg bg-primary-container/70 border border-primary/25 flex items-center justify-between gap-2">
@@ -415,13 +659,23 @@ export const DecisionWorkspaceView: React.FC = () => {
       )}
 
       {selectedDecision.evidence.length === 0 ? (
-        <div className="p-6 text-center bg-surface-secondary/45 rounded-lg border border-border flex flex-col items-center gap-2">
+        <div className="p-6 text-center bg-surface-secondary/45 rounded-lg border border-border flex flex-col items-center gap-2.5">
           <p className="font-headline text-[18px] font-semibold text-text-primary">
             No customer evidence recorded yet
           </p>
           <p className="font-body text-[15px] text-text-secondary max-w-sm">
-            Approve and run a validation experiment to collect SHA-256 verified participant quotes.
+            Approve and run a validation experiment or add verified interview notes manually.
           </p>
+          {!showAddEvidence && (
+            <button
+              type="button"
+              onClick={() => setShowAddEvidence(true)}
+              className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[14px] font-semibold"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add verified evidence</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-col divide-y divide-border">
