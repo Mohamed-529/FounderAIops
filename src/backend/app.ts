@@ -1269,7 +1269,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         ai.interactions.create({
           model: 'gemini-3.5-flash-lite',
           system_instruction:
-            'You are FounderOps Decision Analyst. Given a proposed founder business commitment, extract 3 testable deterministic acceptance criteria and 2 falsifiable key assumptions, plus 1 concise recommended validation experiment.',
+            'You are FounderOps Decision Analyst. Given a proposed founder business commitment, extract 3 testable deterministic acceptance criteria and 2 falsifiable key assumptions, plus 1 concise recommended validation experiment. Each threshold is a count of independent supporting observations from 1 to 1000. Never use a money amount, percentage or zero as the threshold. Keep missingInfoPrompt under 400 characters.',
           input: prompt,
           store: false,
           response_format: {
@@ -1281,19 +1281,19 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
                 shortTitle: { type: 'string' },
                 commitmentSummary: { type: 'string' },
                 acceptanceCriteria: {
-                  type: 'array',
+                  type: 'array', minItems: 3, maxItems: 3,
                   items: {
                     type: 'object',
                     properties: {
                       statement: { type: 'string' },
-                      requiredThreshold: { type: 'integer' },
+                      requiredThreshold: { type: 'integer', minimum: 1, maximum: 1000 },
                       unitLabel: { type: 'string' },
                     },
                     required: ['statement', 'requiredThreshold', 'unitLabel'],
                   },
                 },
                 assumptions: {
-                  type: 'array',
+                  type: 'array', minItems: 2, maxItems: 2,
                   items: {
                     type: 'object',
                     properties: {

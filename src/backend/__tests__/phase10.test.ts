@@ -1,3 +1,4 @@
+import { ExtractedDecisionOutputSchema } from '../schemas.ts';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -172,4 +173,17 @@ test('Native production entry point reaches readiness checks without a TS loader
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /PRODUCTION_FAIL_CLOSED/);
+});
+
+test('Freight extraction rejects uncountable thresholds and prompts too long to save', () => {
+  const draft = (requiredThreshold: number, length = 400) => ExtractedDecisionOutputSchema.safeParse({
+    shortTitle: 'Freight pilot',
+    commitmentSummary: 'Schedule a dispatch pilot with three carriers',
+    acceptanceCriteria: [{ statement: 'Signed commitments', requiredThreshold, unitLabel: 'carriers' }],
+    assumptions: [{ title: 'Demand', rationale: 'Dispatch takes a full morning' }],
+    missingInfoPrompt: 'a'.repeat(length),
+  });
+  assert.ok(draft(3).success);
+  for (const count of [0, 1.5, 1001]) assert.equal(draft(count).success, false);
+  assert.equal(draft(3, 401).success, false);
 });

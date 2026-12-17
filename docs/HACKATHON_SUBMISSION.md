@@ -1,6 +1,6 @@
 # FounderOps — Hackathon submission package
 
-**Phase 12.1 demo scope** — Use a disposable workspace and synthetic responses. Gemini, Atlas, production availability and free judge access remain unverified.
+**Phase 12.1 demo scope** — Use a disposable workspace and synthetic responses. Live Gemini routes passed sample checks. Atlas, production availability and free judge access remain unverified.
 
 ## Ten judging mechanisms
 

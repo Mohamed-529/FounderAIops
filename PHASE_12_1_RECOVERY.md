@@ -19,11 +19,17 @@ Used disposable local JSON stores, ephemeral HTTP servers and Chromium. No live 
 - Targeted regression, closure and bug-hunt suites passed 33/33. Phase 9 passed 15/15 after replacing its synthetic baseline with a recorded test fixture. Targeted Monitor and interview browser tests passed 2/2.
 - Full run passed npm run lint, npm test (58/58, zero skipped), npm run build and npm run test:e2e (15/15, desktop, mobile and reduced motion). All original test cases remain. Assertions expecting automatic approval, fabricated history or deleted approval records now check the corrected contracts.
 - A subsequent browser check exposed stale summary text. After the display-only correction, TypeScript, production build and the approval click flow passed again. The concurrent development server reported a Vite hot-reload port conflict during this standalone check. HTTP and the judgment response succeeded.
-- Gemini **BLOCKED** without GEMINI_API_KEY. Atlas restart and job durability **BLOCKED** without MONGODB_URI. Model availability, free quota, production readiness and no-cost judge access remain unverified.
+
+## Live follow-up
+
+- **Gemini PASS for sampled routes.** The first freight extraction returned 502 after strict output validation. The exact offending field was not captured. We bounded the requested counts and array sizes and aligned the prompt length validator with decision creation. A live retry with gemini-3.5-flash-lite returned 200 with three criteria and two assumptions. POST decisions returned 201 and local reload showed NEEDS REVIEW.
+- Evidence classification returned gemini-hybrid with one model call and the parsed gemini_semantic_fallback signal. A separate synthetic consented interview returned two Gemini follow-ups and reloaded locally as COMPLETED. These checks do not establish classifier accuracy, free quota or cost.
+- **Atlas BLOCKED before authentication.** The local resolver failed the SRV lookup. Using the published replica set members, the MongoDB driver reported connection refused on all three hosts. No database writes occurred. Credentials, Atlas persistence and restart recovery remain unverified.
+- Follow-up regression used no live secrets. TypeScript, production build, 59/59 automated tests and 15/15 Chromium tests passed.
 
 ## Release limits
 
-Verify live extraction, classification and follow-ups plus persistence and recovery in a disposable Atlas deployment. Current storage queues asynchronous writes to one application-state document. Use one writer. BSON size limits constrain retained history. Hashes detect changes against a trusted digest and provide no independent protection against database administrators. The built-in accounts share a deployment passcode. Establish separate identities and a retention policy before handling customer data. The 83.3% figure is a modeled step reduction. Human time savings were not measured.
+Verify persistence and recovery from an Atlas-connected environment using a disposable cluster. The application selects a fixed database name, so changing just the URI path is insufficient isolation. Current storage queues asynchronous writes to one application-state document. Use one writer. BSON size limits constrain retained history. Hashes detect changes against a trusted digest and provide no independent protection against database administrators. The built-in accounts share a deployment passcode. Establish separate identities and a retention policy before handling customer data. The 83.3% figure is a modeled step reduction. Human time savings were not measured.
 
 ## Exact changed files
 
@@ -42,6 +48,7 @@ Verify live extraction, classification and follow-ups plus persistence and recov
 - `docs/TIME_SAVED_REPORT.md`
 - `e2e/founderops.spec.ts`
 - `server.ts`
+- `src/backend/__tests__/phase10.test.ts`
 - `src/backend/__tests__/phase10_closure.test.ts`
 - `src/backend/__tests__/phase12_bug_hunt.test.ts`
 - `src/backend/__tests__/regression.test.ts`

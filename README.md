@@ -4,7 +4,7 @@ FounderOps is a full-stack decision intelligence platform that continuously vali
 
 ## Phase 12.1 status
 
-[Recovery evidence and limits](PHASE_12_1_RECOVERY.md) supersede earlier release and benchmark claims. Live Gemini, free-tier access and MongoDB Atlas recovery remain unverified.
+[Recovery evidence and limits](PHASE_12_1_RECOVERY.md) supersede earlier release and benchmark claims. Live Gemini extraction, classification and interview samples passed with isolated local storage. Free-tier access and MongoDB Atlas recovery remain unverified.
 
 - Evidence PASS makes a decision eligible for review. Only **Approve decision** by an authenticated founder with the current version can set APPROVED. Override is a separate, reasoned judgment. Launching an interview requires its own approval.
 - Monitor shows current data and recorded workspace revisions. Legacy summaries lack replayable state. SHA-256 detects changes against the recorded digest. It cannot prevent a database administrator from rewriting the store.

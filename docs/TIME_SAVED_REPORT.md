@@ -2,7 +2,7 @@
 
 ## Interpretation
 
-No controlled human timing study was performed. The 45–90 minute manual baseline is an estimate. Mapping 12 operations to two mandatory judgments gives an illustrative 83.3% step reduction. Founders still collect input, distribute links and review exceptions. The percentage cannot establish hours saved. Model availability, token totals and billing were unverified in Phase 12.1.
+No controlled human timing study was performed. The 45–90 minute manual baseline is an estimate. Mapping 12 operations to two mandatory judgments gives an illustrative 83.3% step reduction. Founders still collect input, distribute links and review exceptions. The percentage cannot establish hours saved. Live Gemini sample calls worked in Phase 12.1. Historical token totals and billing were not verified.
 
 ## 1. Workflow Step Reduction (12 Manual Steps -> 2 Human Judgment Gates)
 

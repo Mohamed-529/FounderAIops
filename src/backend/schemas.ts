@@ -37,7 +37,7 @@ export const ExtractedDecisionOutputSchema = z.object({
     )
     .min(1)
     .max(10),
-  missingInfoPrompt: z.string().trim().min(3).max(500),
+  missingInfoPrompt: z.string().trim().min(3).max(400),
 });
 
 export const CreateDecisionSchema = z.object({

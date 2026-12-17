@@ -4,7 +4,7 @@
 
 **NO-GO for live release. GO for an isolated local demonstration.** [Recovery results](PHASE_12_1_RECOVERY.md) supersede the original audit below. The founder gate now requires an authenticated approval of the current version. A browser check observed 4/4 PASS with NEEDS REVIEW followed by APPROVED only after the founder clicked. Recorded revisions replay after restart. Legacy summaries cannot be reconstructed. A bounded queue consumer handles expiry. Contradictions reopen affected decisions. The public interview landmark check passed.
 
-TypeScript and production build passed. Automated results were 58/58 and Chromium 15/15. Live Gemini and Atlas remain BLOCKED without credentials. The original audit scores were not recalculated.
+TypeScript and production build passed. Automated results reached 59/59 and Chromium passed 15/15. Live Gemini extraction, semantic classification and two adaptive follow-ups passed using local isolated storage. Atlas remains BLOCKED by refused connections before authentication. Free-tier cost and judge access remain unverified. The original audit scores were not recalculated.
 
 ## Archived audit at 0f2c9c0
 
