@@ -426,7 +426,6 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
           fitViewOptions={{ padding: 0.18 }}
           minZoom={0.45}
           maxZoom={1.75}
-          proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#CBD5E1" />
           <MiniMap

@@ -45,6 +45,16 @@ export function validateProductionReadiness(storageStatus?: StorageStatus): Prod
   const geminiReady = secrets.GEMINI_API_KEY;
 
   const blockers: string[] = [];
+  if (isProduction) {
+    try {
+      const origin = new URL(process.env.APP_URL || '');
+      if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/' || origin.username || origin.password) {
+        throw new Error();
+      }
+    } catch {
+      blockers.push('APP_URL must be an HTTPS origin in production.');
+    }
+  }
   if (!secrets.MONGODB_URI) {
     blockers.push('MONGODB_URI is not configured (MongoDB Atlas required in production).');
   } else if (storageStatus && !storageStatus.mongoConnected) {

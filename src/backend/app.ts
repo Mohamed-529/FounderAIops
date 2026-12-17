@@ -44,6 +44,7 @@ import { verifyEvidenceProvenance } from './provenance.ts';
 import {
   buildInterviewSession,
   getAuthorizedPublicSession,
+  checkCompletion,
   recordInterviewResponse,
   completeInterviewSession,
   withdrawParticipantSession,
@@ -104,11 +105,14 @@ function containsUnsafeKey(obj: unknown, depth = 0): boolean {
 function resolvePublicOrigin(req: express.Request): string {
   const envUrl = process.env.APP_URL;
   if (envUrl && envUrl.trim() && !envUrl.includes('MY_APP_URL')) {
-    return envUrl.replace(/\/+$/, '');
+    try {
+      const configured = new URL(envUrl);
+      if (['https:', 'http:'].includes(configured.protocol)) return configured.origin;
+    } catch {
+      // Production startup rejects invalid origins. Local previews use the request host.
+    }
   }
-  const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || req.protocol || 'http';
-  const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.get('host') || 'localhost:3000';
-  return `${proto}://${host}`;
+  return `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
 }
 
 function applyEvidenceDeltaAndCascade(
@@ -154,13 +158,14 @@ function applyEvidenceDeltaAndCascade(
     }
   }
 
-  dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
+  dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
   propagateDecisionCascade(db, dec);
 
 }
 
 export function createApiApp(options?: ApiAppOptions): express.Express {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   const rateLimitMax = options?.rateLimitMax ?? 120;
   const rateLimitWindowMs = options?.rateLimitWindowMs ?? 60_000;
@@ -266,8 +271,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
   // Defense-in-depth HTTP response headers (iframe-compatible: no X-Frame-Options)
   app.use((_req, res, next) => {
+    if (_req.path.startsWith('/api/') || _req.path.startsWith('/i/')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Referrer-Policy', _req.path.startsWith('/i/') ? 'no-referrer' : 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
@@ -510,7 +518,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       }
     }
 
-    const nowTs = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
+    const nowTs = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
     const input = parsed.data;
     if (input.status !== 'NEEDS REVIEW' || input.evidence.length ||
         input.acceptanceCriteria.some(c => c.currentCount !== 0 || c.status === 'PASS') ||
@@ -634,7 +642,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    const evidenceId = id || `EV-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const evidenceId = id || `EV-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
     const latestDecision = dbInstance
       .getDb()
       .decisions.find((item) => item.id === decisionId && item.workspaceId === workspaceId);
@@ -649,7 +657,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     const isSupporting = classification.classification === 'SUPPORTING';
     const storedStatus: 'VERIFIED' | 'DISPUTED' = isSupporting ? 'VERIFIED' : 'DISPUTED';
-    const fullTs = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' IST';
+    const fullTs = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
     const versionHash = crypto.createHash('sha256').update(`${evidenceId}:${storedStatus}:${excerpt}`).digest('hex');
 
     let nextDecisionHash = '';
@@ -1063,7 +1071,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       resultingStatus = statusVal;
       if (revisedBudget !== undefined) dec.budget = revisedBudget;
       if (revisedTimeline) dec.timeline = revisedTimeline;
-      dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' IST';
+      dec.lastUpdated = new Date().toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
       dec.judgmentRecord = {
         reviewedHash: expectedVersionHash,
         judgmentId: crypto.randomUUID(),
@@ -1717,14 +1725,14 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     let helperText = 'Adaptive follow-up derived from your previous response.';
     let adaptiveSource: 'gemini' | 'contextual' = 'contextual';
 
-    if (ai) {
+    if (ai && currentStep <= 3) {
       try {
         const interaction = await Promise.race([
           ai.interactions.create({
             model: 'gemini-3.5-flash-lite',
             system_instruction:
               'You are a neutral qualitative UX researcher conducting a brief B2B operational workflow interview. Ask ONE concise, non-leading follow-up question directly referencing the participant answer. Never pitch a product, assume a specific industry unless stated by the participant, or reveal internal metrics. Return plain text only.',
-            input: `Current step: ${currentStep} of 4.\nPrevious question: ${question}\nParticipant answer: ${answer}`,
+            input: `Current step: ${currentStep} of 3.\nPrevious question: ${question}\nParticipant answer: ${answer}`,
             store: false,
           }),
           new Promise<never>((_, reject) =>
@@ -1792,14 +1800,19 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const participantLabel =
       parsed.data.organizationName || parsed.data.participantName || parsed.data.clinicName || 'Verified Participant';
 
-    const existingSession = dbInstance.getDb().interviewSessions[token];
-    const precomputedClassification =
-      existingSession && existingSession.responses.length > 0
-        ? await classifyEvidenceHybrid(
-            existingSession.responses.map((r) => r.answer).join(' '),
-            { useLiveAi: true }
-          )
-        : undefined;
+    // Check eligibility before sending any participant data to the model.
+    const check = checkCompletion(token);
+    if (!check.success) {
+      res.status(check.statusCode).json({ error: check.error });
+      return;
+    }
+    const answers = check.session.responses.map(r => r.answer).join(' ');
+    const precomputedClassification = await classifyEvidenceHybrid(answers, { useLiveAi: true });
+    const current = dbInstance.getDb().interviewSessions[token];
+    if (current?.responses.map(r => r.answer).join(' ') !== answers) {
+      res.status(409).json({ error: 'Interview responses changed. Retry completion.' });
+      return;
+    }
 
     let result: ReturnType<typeof completeInterviewSession>;
     try {
@@ -1847,6 +1860,10 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
     const maybeHttpErr = err as { status?: number; statusCode?: number; type?: string };
+    if (maybeHttpErr?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON body.' });
+      return;
+    }
     if (maybeHttpErr?.status === 413 || maybeHttpErr?.statusCode === 413 || maybeHttpErr?.type === 'entity.too.large') {
       res.status(413).json({ error: 'PAYLOAD_TOO_LARGE: Request body exceeds 64KB HTTP JSON limit.' });
       return;

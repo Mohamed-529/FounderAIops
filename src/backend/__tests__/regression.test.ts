@@ -103,7 +103,9 @@ test('FounderOps Phase 6 & Phase 8 Autonomous Decision Regression & Interview In
     // Use approved running experiment EXP-04 to test mandatory consent gate
     const token = createInterviewToken('EXP-04', 'ws-dental-demo-01');
     const recRes = recordInterviewResponse(token, 'How do you handle reminders?', 'Manual WhatsApp messages', false);
-    assert.strictEqual(recRes.success, true);
+    assert.strictEqual(recRes.success, false);
+    assert.strictEqual(recRes.statusCode, 400);
+    assert.equal(dbInstance.getDb().interviewSessions[token].responses.length, 0);
     const completeRes = completeInterviewSession(token, 'No Consent Clinic');
     assert.strictEqual(completeRes.success, false);
     assert.ok(completeRes.error?.toLowerCase().includes('consent'));

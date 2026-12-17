@@ -189,6 +189,13 @@ test('Phase 9: Auth, IDOR, SSRF, Concurrency, Idempotency, Rate Limits, Approval
       const healthRes = await fetch(`${baseUrl}/api/health`);
       assert.strictEqual(healthRes.status, 200);
       assert.strictEqual(healthRes.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(healthRes.headers.get('cache-control'), 'no-store');
+      assert.equal(healthRes.headers.has('x-powered-by'), false);
+      const malformed = await fetch(new URL('/api/v1/auth/login', healthRes.url), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"private":'
+      });
+      assert.equal(malformed.status, 400);
+      assert.deepEqual(await malformed.json(), { error: 'Invalid JSON body.' });
       assert.strictEqual(healthRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
       assert.strictEqual(healthRes.headers.get('x-frame-options'), null, 'Must remain iframe-compatible');
       const healthBody = (await healthRes.json()) as { storage: { storageEngine: string } };

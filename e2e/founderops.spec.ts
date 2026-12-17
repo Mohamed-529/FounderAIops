@@ -1,4 +1,12 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
+
+async function checkMobilePage(page: Page) {
+  if (page.viewportSize()?.width !== 390) return;
+  const result = await new AxeBuilder({ page }).analyze();
+  expect.soft(result.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+}
 
 async function authenticateWorkspace(page: Page) {
   await page.goto('/');
@@ -39,6 +47,7 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     await expect(page.getByText('DEC-01').first()).toBeVisible();
     await expect(page.getByText('DEC-02').first()).toBeVisible();
     await expect(page.getByText('DEC-03').first()).toBeVisible();
+    await checkMobilePage(page);
 
     // Verify light-first Portfolio Exposure Canvas renders cleanly without WebGL errors
     const canvas = page.locator('canvas').first();
@@ -63,6 +72,7 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
 
     await navigateSection(page, /Decisions/i);
     await expect(page.getByText(/Acceptance Criteria|AC-04/i).first()).toBeVisible();
+    await checkMobilePage(page);
 
     // On compact viewports (<1280px), switch to the Evidence tab to inspect highlighted excerpts
     const compactEvidenceTab = page.getByRole('tab', { name: /^Evidence/i });
@@ -86,6 +96,9 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     await authenticateWorkspace(page);
 
     await navigateSection(page, /Experiments/i);
+    // Scan the rendered cards after their staggered fade-in.
+    await expect(page.locator('main .border-t-2').last()).toHaveCSS('opacity', '1');
+    await checkMobilePage(page);
     await expect(page.getByText(/EXP-05|Revalidation/i).first()).toBeVisible();
 
     await expect(page.getByText(/Response-level evidence/i).first()).toBeVisible();
@@ -99,6 +112,7 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
 
     await navigateSection(page, /Monitor/i);
     await expect(page.getByText(/v1\.2|v1\.3|Dependency/i).first()).toBeVisible();
+    await checkMobilePage(page);
 
     await expect(page.locator('.react-flow').first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByPlaceholder(/Filter graph nodes/i)).toBeVisible();
@@ -147,16 +161,31 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     expect(launchRes.ok()).toBeTruthy();
     const { interviewToken } = await launchRes.json();
 
+    const founderCalls: string[] = [];
+    page.on('request', req => {
+      if (/\/api\/v1\/(auth|workspace|decisions|experiments|events)\b/.test(req.url())) {
+        founderCalls.push(new URL(req.url()).pathname);
+      }
+    });
     await page.goto(`/i/${interviewToken}`);
 
     await expect(page.getByText(/Workflow Research Study|consent/i).first()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('main')).toHaveCount(1);
     await expect(page.getByRole('main').getByRole('checkbox')).toBeVisible();
+    await checkMobilePage(page);
     const bodyText = await page.locator('body').innerText();
     expect(bodyText).not.toMatch(/DEC-01|DEC-02|3,45,000|345000|Aarav Mehta/);
 
-    await expect(page.getByRole('button', { name: /exit/i }).first()).toBeVisible();
+    const exit = page.getByRole('button', { name: /^Exit$/i });
+    await page.route('**/abandon', route => route.fulfill({ status: 503 }), { times: 1 });
+    await exit.click();
+    await expect(page.getByText(/Could not confirm exit/)).toBeVisible();
+    await exit.click();
+    await expect(page.getByRole('button', { name: /Resume interview/i })).toBeVisible();
+    await expect(page.getByText(/Workspace|Experiment Lab/i)).toHaveCount(0);
+    expect(founderCalls).toEqual([]);
 
+    if (process.env.PLAYWRIGHT_BASE_URL) return;
     await request.post('/api/v1/workspace/reset', {
       headers: { Authorization: `Bearer ${token}` },
       data: {},

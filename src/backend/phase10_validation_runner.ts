@@ -906,7 +906,7 @@ async function runCrossIndustryScenarios() {
       },
       auth
     );
-    const finEv2 = await req(
+    await req(
       baseUrl,
       'POST',
       `/api/v1/decisions/${fin01Id}/evidence`,

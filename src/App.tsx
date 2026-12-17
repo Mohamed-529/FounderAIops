@@ -9,10 +9,19 @@ import { FounderOpsProvider, useFounderOps } from './context/FounderOpsContext';
 import { AppShell } from './components/AppShell';
 import { NewDecisionDrawer } from './components/NewDecisionDrawer';
 import { CommandCenterView } from './views/CommandCenterView';
-import { DecisionWorkspaceView } from './views/DecisionWorkspaceView';
-import { ExperimentLabView } from './views/ExperimentLabView';
-import { DecisionMonitorView } from './views/DecisionMonitorView';
 import { PublicCustomerInterviewView } from './views/PublicCustomerInterviewView';
+
+const DecisionWorkspaceView = React.lazy(async () => ({
+  default: (await import('./views/DecisionWorkspaceView')).DecisionWorkspaceView,
+}));
+
+const ExperimentLabView = React.lazy(async () => ({
+  default: (await import('./views/ExperimentLabView')).ExperimentLabView,
+}));
+
+const DecisionMonitorView = React.lazy(async () => ({
+  default: (await import('./views/DecisionMonitorView')).DecisionMonitorView,
+}));
 
 function WorkspaceSignInGate() {
   const { loginWithPasscode } = useFounderOps();
@@ -151,9 +160,11 @@ function FounderOpsAppRouter() {
   return (
     <AppShell>
       {activeScreen === 'overview' && <CommandCenterView />}
-      {activeScreen === 'decisions' && <DecisionWorkspaceView />}
-      {activeScreen === 'experiments' && <ExperimentLabView />}
-      {activeScreen === 'monitor' && <DecisionMonitorView />}
+      <React.Suspense fallback={<main role="status" className="p-4">Loading workspace…</main>}>
+        {activeScreen === 'decisions' && <DecisionWorkspaceView />}
+        {activeScreen === 'experiments' && <ExperimentLabView />}
+        {activeScreen === 'monitor' && <DecisionMonitorView />}
+      </React.Suspense>
       <NewDecisionDrawer />
     </AppShell>
   );

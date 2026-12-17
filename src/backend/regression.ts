@@ -879,7 +879,7 @@ export function runAutonomousExpiryMonitor(
           const linked = dec.acceptanceCriteria.filter((c) => textReferencesId(asm.detail, c.id));
           if (linked.some((c) => c.status === 'FAIL')) asm.status = 'AT RISK';
         }
-        dec.lastUpdated = new Date(nowMs).toISOString().replace('T', ' ').substring(0, 16) + ' IST';
+        dec.lastUpdated = new Date(nowMs).toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
 
         const statusesBeforeCascade = new Map(
           db.decisions.filter((d) => d.workspaceId === dec.workspaceId).map((d) => [d.id, d.status])

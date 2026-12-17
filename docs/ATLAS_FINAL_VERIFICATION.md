@@ -1,5 +1,7 @@
 # FounderOps — Final MongoDB Atlas Verification
 
+> Historical run. See [the current release audit](FINAL_PROJECT_AUDIT.md) for the latest verdict.
+
 ## Priority 1 Release Verification Follow-up
 
 - **Isolated Atlas Persistence, Restart Recovery, Snapshot Integrity & Background Jobs (`PASS` — externally executed)**: Account-owner run of `scripts/verify-atlas.ts` against live MongoDB Atlas passed: `PASS: stale approval, restart recovery, unique snapshots & background jobs verified`. Existing `founderops` records were preserved untouched.

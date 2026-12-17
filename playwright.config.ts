@@ -58,7 +58,7 @@ export default defineConfig({
           MONGODB_URI: '',
           FOUNDEROPS_ADMIN_PASSCODE: '',
           GEMINI_API_KEY: '',
-          FOUNDEROPS_STORE_PATH: '/tmp/founderops-playwright-e2e.json',
+          FOUNDEROPS_STORE_PATH: `/tmp/founderops-playwright-${process.pid}.json`,
         },
       },
 });

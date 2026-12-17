@@ -182,6 +182,7 @@ export function createInterviewToken(experimentId: string, workspaceId: string, 
 
 export function getInterviewSession(token: string): InterviewSession | null {
   const db = dbInstance.getDb();
+  if (!Object.hasOwn(db.interviewSessions, token)) return null;
   const session = db.interviewSessions[token];
   if (!session) return null;
   if (isExpired(session) && session.status === 'PENDING') {
@@ -285,6 +286,9 @@ export function recordInterviewResponse(
   if (session.status === 'COMPLETED' || session.status === 'WITHDRAWN') {
     return { success: false, statusCode: 400, error: 'Interview session is already completed or withdrawn.' };
   }
+  if (!session.consentGiven && !consentGiven) {
+    return { success: false, statusCode: 400, error: 'Consent is required before recording answers.' };
+  }
   if (!answer || !answer.trim()) {
     return { success: false, statusCode: 400, error: 'Response text cannot be empty.' };
   }
@@ -313,17 +317,9 @@ export function recordInterviewResponse(
   return { success: true, session: dbInstance.getDb().interviewSessions[token] };
 }
 
-export function completeInterviewSession(
-  token: string,
-  participantLabel: string,
-  precomputedClassification?: ClassificationResult
-): {
-  success: boolean;
-  error?: string;
-  evidenceId?: string;
-  classification?: ClassificationResult;
-  statusCode?: number;
-} {
+export function checkCompletion(token: string):
+  | { success: true; session: InterviewSession }
+  | { success: false; statusCode: number; error?: string } {
   const session = getInterviewSession(token);
   if (!session) {
     return { success: false, statusCode: 404, error: 'Interview token is invalid or expired.' };
@@ -352,6 +348,23 @@ export function completeInterviewSession(
     return { success: false, statusCode: 400, error: 'At least one recorded response is required before completion.' };
   }
 
+  return { success: true, session };
+}
+
+export function completeInterviewSession(
+  token: string,
+  participantLabel: string,
+  precomputedClassification?: ClassificationResult
+): {
+  success: boolean;
+  error?: string;
+  evidenceId?: string;
+  classification?: ClassificationResult;
+  statusCode?: number;
+} {
+  const check = checkCompletion(token);
+  if (!check.success) return check;
+  const { session } = check;
   const fullAnswerText = session.responses.map((r) => r.answer).join(' ');
   const classification = precomputedClassification ?? classifyEvidenceText(fullAnswerText);
 
@@ -359,7 +372,7 @@ export function completeInterviewSession(
     return { success: false, statusCode: 400, error: 'Submission rejected due to prompt injection violation.' };
   }
 
-  const newEvidenceId = `EV-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  const newEvidenceId = `EV-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
 
   dbInstance.commit((db) => {
     const targetSession = db.interviewSessions[token];
@@ -382,7 +395,7 @@ export function completeInterviewSession(
     );
     if (!dec) return;
 
-    const fullTs = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' IST';
+    const fullTs = new Date().toISOString();
     const isVerified = classification.classification === 'SUPPORTING';
 
     dec.evidence.unshift({
@@ -391,7 +404,7 @@ export function completeInterviewSession(
       status: isVerified ? 'VERIFIED' : 'DISPUTED',
       timestamp: fullTs,
       quote: `"${fullAnswerText.substring(0, 160)}${fullAnswerText.length > 160 ? '...' : ''}"`,
-      source: `Public Interview Token ${token.substring(0, 8)} · Confirms ${exp.linkedCriterionId}`,
+      source: `Public Interview Token ${token.substring(0, 8)} · ${classification.classification} · ${exp.linkedCriterionId}`,
       affects: exp.linkedCriterionId,
       accepted: isVerified,
       versionHash: crypto.createHash('sha256').update(fullAnswerText).digest('hex'),

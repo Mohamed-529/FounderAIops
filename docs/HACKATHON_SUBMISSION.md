@@ -1,5 +1,7 @@
 # FounderOps — Hackathon submission package
 
+> Historical run. See [the current release audit](FINAL_PROJECT_AUDIT.md) for the latest verdict.
+
 **Priority 1 release status** — **`CONDITIONAL GO` (Ready for Phase 13 deployment)**: Local regression (**69/69** automated tests, **15/15** isolated Chromium E2E, `npm run lint`, `npm run build`, `npm audit` `0` vulnerabilities), live Gemini `gemini-3.5-flash-lite` classification, and externally executed live Atlas persistence/restart/snapshot/background-job checks passed (`scripts/verify-atlas.ts`). Temporary `founderops_check_*` DB cleanup is **PENDING**, and public `NODE_ENV=production` deployment + judge URL verification are scheduled for **Phase 13** ([`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./PRIORITY_1_RELEASE_VERIFICATION.md)). Human time savings and commercial quota costs remain modeled/unmeasured.
 
 ## Ten judging mechanisms

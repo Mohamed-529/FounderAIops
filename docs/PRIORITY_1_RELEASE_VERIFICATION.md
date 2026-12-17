@@ -1,5 +1,7 @@
 # FounderOps — Priority 1 Release Verification Report
 
+> Historical run. See [the current release audit](FINAL_PROJECT_AUDIT.md) for the latest verdict.
+
 **Hackathon Submission Verdict: `CONDITIONAL GO` (Ready for Phase 13 Deployment)** *(Local regression `69/69`, isolated Playwright E2E `15/15`, live Gemini hybrid classification, and externally executed live Atlas persistence/restart/snapshot/background-job verification all `PASS`; temporary `founderops_check_*` database cleanup is `PENDING`, and public `NODE_ENV=production` deployment + judge access + 20-step deployed E2E are deferred to Phase 13.)*
 
 ---

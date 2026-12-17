@@ -21,6 +21,7 @@ async function startTestServer() {
 
 test('Phase 10 — Fail-closed production readiness validation rejects missing secrets and unattached MongoDB', () => {
   const prevEnv = {
+    APP_URL: process.env.APP_URL,
     NODE_ENV: process.env.NODE_ENV,
     MONGODB_URI: process.env.MONGODB_URI,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
@@ -83,7 +84,11 @@ test('Phase 10 — Fail-closed production readiness validation rejects missing s
       /PRODUCTION_FAIL_CLOSED/
     );
 
-    // Passes ONLY when all 4 secrets AND MongoDB Atlas are connected
+    for (const origin of ['', 'http://example.org', 'https://example.org/path']) {
+      process.env.APP_URL = origin;
+      assert.ok(validateProductionReadiness().blockers.some(b => b.includes('APP_URL')));
+    }
+    process.env.APP_URL = 'https://example.org';
     const readyStatus = assertProductionReadyOrThrow({
       storageEngine: 'mongodb',
       mongoConfigured: true,
@@ -95,6 +100,8 @@ test('Phase 10 — Fail-closed production readiness validation rejects missing s
     assert.equal(readyStatus.missingSecrets.length, 0);
     assert.equal(readyStatus.blockers.length, 0);
   } finally {
+    if (prevEnv.APP_URL === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = prevEnv.APP_URL;
     if (prevEnv.NODE_ENV === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = prevEnv.NODE_ENV;
     if (prevEnv.MONGODB_URI === undefined) delete process.env.MONGODB_URI;

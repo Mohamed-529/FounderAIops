@@ -4,7 +4,7 @@ FounderOps is a full-stack decision intelligence platform that continuously vali
 
 ## Verification status
 
-**Current Priority 1 release verdict: `CONDITIONAL GO` (Ready for Phase 13 deployment).** Local regression (`npm ci`, `npm run lint`, `npm test` **69/69 PASS**, `npm run build`, `npm run test:e2e` **15/15 PASS** on isolated local store, `npm audit` **0 vulnerabilities**, secret scan clean), live Gemini `gemini-3.5-flash-lite` hybrid classification, and externally executed live Atlas verification (`scripts/verify-atlas.ts`: stale approval `409`, restart recovery, unique compacted snapshots & durable background jobs) passed. Temporary `founderops_check_*` database cleanup is **PENDING**, and public `NODE_ENV=production` deployment + judge access are deferred to **Phase 13** — see [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md).
+**Release verdict: NO-GO for public submission pending live checks.** See [the current audit](docs/FINAL_PROJECT_AUDIT.md). Older reports describe their own test environments.
 
 Historical reference: At baseline commit `debb6b6` ([`docs/ATLAS_FINAL_VERIFICATION.md`](./docs/ATLAS_FINAL_VERIFICATION.md)), a prior live MongoDB Atlas `8.0.40` run (`7/7 PASS`, **66/66** tests at that time) and [Phase 12.1 recovery](./docs/PHASE_12_1_RECOVERY.md) were recorded and remain preserved for traceability.
 
@@ -90,7 +90,7 @@ npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
-Use a disposable local store or isolated test deployment only. Browser tests launch interviews and request workspace reset.
+Use a disposable local store or isolated test deployment only. Browser tests launch interviews. Only the local test server receives a reset request.
 ```bash
 PLAYWRIGHT_BASE_URL="https://your-isolated-test-url" \
 FOUNDEROPS_ADMIN_PASSCODE="your-passcode" \

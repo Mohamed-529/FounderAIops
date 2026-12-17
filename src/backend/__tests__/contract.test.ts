@@ -86,6 +86,10 @@ test('FounderOps Comprehensive Phase 3-5 Contract, SSRF, Classifier & Interview 
     assert.strictEqual(session.status, 'PENDING');
     assert.strictEqual(session.consentGiven, false);
 
+    assert.equal(getInterviewSession('constructor'), null);
+    const denied = recordInterviewResponse(unapprovedToken, 'Q', 'private', false);
+    assert.equal(denied.statusCode, 400);
+    assert.equal(getInterviewSession(unapprovedToken)?.responses.length, 0);
     const rec = recordInterviewResponse(
       unapprovedToken,
       'How do you handle reminders?',

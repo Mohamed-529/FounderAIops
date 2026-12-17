@@ -1,5 +1,7 @@
 # FounderOps independent verification
 
+> Historical run. See [the current release audit](FINAL_PROJECT_AUDIT.md) for the latest verdict.
+
 ## Priority 1 release verification update
 
 **CONDITIONAL GO (Ready for Phase 13 deployment).** Local engineering regression (`npm ci`, `npm run lint`, `npm test` **69/69**, `npm run build`, `npm run test:e2e` **15/15** on isolated local port `3100`, `npm audit` **0 vulnerabilities**), live Gemini hybrid classification, and externally executed live Atlas verification (`scripts/verify-atlas.ts`: `PASS: stale approval, restart recovery, unique snapshots & background jobs verified`) all passed. Temporary `founderops_check_*` DB cleanup in Atlas is **PENDING**, and public `NODE_ENV=production` deployment / judge access / 20-step deployed E2E are deferred to **Phase 13**. See [`PRIORITY_1_RELEASE_VERIFICATION.md`](PRIORITY_1_RELEASE_VERIFICATION.md). The sections below preserve historical verification logs.

@@ -262,6 +262,11 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     let mounted = true;
     async function initAuth() {
+      if (parseRouteFromPathname(window.location.pathname).screen === 'interview') {
+        setIsLoading(false);
+        setAuthRequired(true);
+        return;
+      }
       try {
         const statusRes = await fetch('/api/v1/auth/status');
         const statusData = statusRes.ok ? await statusRes.json() : { authRequired: false };

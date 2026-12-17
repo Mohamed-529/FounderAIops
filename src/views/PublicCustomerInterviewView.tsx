@@ -74,7 +74,7 @@ const AdaptiveCompanionSVG: React.FC<{ step: number; loading: boolean; isTyping:
 };
 
 export const PublicCustomerInterviewView: React.FC = () => {
-  const { activeInterviewToken, setActiveScreen, refreshFromBackend } = useFounderOps();
+  const { activeInterviewToken, authToken, setActiveScreen, refreshFromBackend } = useFounderOps();
   const prefersReduced = useReducedMotion();
   const token = activeInterviewToken || 'receptionist-audit';
   const [invalidReason, setInvalidReason] = useState<string>(
@@ -214,15 +214,16 @@ export const PublicCustomerInterviewView: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      await fetch(`/api/v1/public/interviews/${encodeURIComponent(token)}/abandon`, {
+      const res = await fetch(`/api/v1/public/interviews/${encodeURIComponent(token)}/abandon`, {
         method: 'POST',
       });
+      if (!res.ok) throw new Error();
+      setScreenState('abandoned');
       await refreshFromBackend();
     } catch {
-      // Proceed to abandoned view
+      setErrorMsg('Could not confirm exit. Please retry or close this tab.');
     } finally {
       setLoading(false);
-      setScreenState('abandoned');
     }
   };
 
@@ -297,7 +298,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Exit</span>
             </button>
-          ) : (
+          ) : authToken && (
             <button
               type="button"
               onClick={() => setActiveScreen('experiments')}
@@ -497,13 +498,13 @@ export const PublicCustomerInterviewView: React.FC = () => {
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Resume interview</span>
                 </button>
-                <button
+                {authToken && (<button
                   type="button"
                   onClick={() => setActiveScreen('experiments')}
                   className="min-h-[44px] px-4 py-2.5 bg-surface hover:bg-surface-hover border border-border rounded-lg font-label text-[13px] font-medium text-text-primary"
                 >
                   Return to Experiment Lab
-                </button>
+                </button>)}
               </div>
             </motion.section>
           )}
@@ -539,13 +540,13 @@ export const PublicCustomerInterviewView: React.FC = () => {
               )}
 
               <div className="flex flex-col w-full gap-2.5 pt-2">
-                <button
+                {authToken && (<button
                   type="button"
                   onClick={() => setActiveScreen('experiments')}
                   className="w-full min-h-[44px] px-4 py-2.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
                 >
                   Return to Experiment Lab
-                </button>
+                </button>)}
                 <button
                   type="button"
                   onClick={handleWithdraw}
@@ -582,13 +583,13 @@ export const PublicCustomerInterviewView: React.FC = () => {
                   Your interview response has been withdrawn and linked decision criteria have been re-evaluated automatically.
                 </p>
               </div>
-              <button
+              {authToken && (<button
                 type="button"
                 onClick={() => setActiveScreen('monitor')}
                 className="min-h-[44px] px-4 py-2.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
               >
                 Inspect regression update
-              </button>
+              </button>)}
             </motion.section>
           )}
 
@@ -606,13 +607,13 @@ export const PublicCustomerInterviewView: React.FC = () => {
               <p className="font-body text-[13px] text-text-secondary leading-relaxed">
                 {invalidReason}
               </p>
-              <button
+              {authToken && (<button
                 type="button"
                 onClick={() => setActiveScreen('experiments')}
                 className="min-h-[44px] mt-2 px-4 py-2.5 bg-primary-interaction text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
               >
                 Back to Experiment Lab
-              </button>
+              </button>)}
             </motion.section>
           )}
         </AnimatePresence>
