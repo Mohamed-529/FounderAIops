@@ -11,6 +11,7 @@ import { computeDecisionVersionHash, verifySnapshot, dbInstance } from '../persi
 import { issueSessionToken } from '../auth.ts';
 import {
   detectCycle,
+  topologicalSort,
   evaluateGraphRegression,
   RegressionEventProcessor,
   computeDependencyGraph,
@@ -726,4 +727,15 @@ test('12.1 Scheduler enqueues only due work and does not duplicate expiry', asyn
     assert.equal(dbInstance.getDb().jobs.length, 1);
     assert.equal(dbInstance.getDb().jobs[0].result?.expired, 1);
   });
+});
+
+test('deep decision chains sort without recursion and reject a closing dependency', () => {
+  const edges = Array.from({ length: 12000 }, (_, i) => ({
+    from: String(i), to: String(i + 1), status: 'ACTIVE' as const,
+  }));
+  assert.equal(detectCycle(edges), false);
+  assert.deepEqual(topologicalSort([], edges), Array.from({ length: 12001 }, (_, i) => String(i)));
+  edges.push({ from: '12000', to: '0', status: 'ACTIVE' });
+  assert.equal(detectCycle(edges), true);
+  assert.throws(() => topologicalSort([], edges), /Circular/);
 });

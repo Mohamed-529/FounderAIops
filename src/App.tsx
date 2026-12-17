@@ -123,7 +123,7 @@ function WorkspaceSignInGate() {
 
 function FounderOpsAppRouter() {
   const {
-    activeScreen, decisions, setIsNewDecisionOpen, isLoading, apiError,
+    activeScreen, activeInterviewToken, decisions, setIsNewDecisionOpen, isLoading, apiError,
     authToken,
     authRequired,
     showSignInReveal,
@@ -184,7 +184,7 @@ function FounderOpsAppRouter() {
   }, [authToken, refreshFromBackend]);
 
   if (activeScreen === 'interview') {
-    return <PublicCustomerInterviewView />;
+    return <PublicCustomerInterviewView key={activeInterviewToken} />;
   }
 
   if (!authToken && !authRequired && isLoading) return <main role="status">Loading workspace…</main>;

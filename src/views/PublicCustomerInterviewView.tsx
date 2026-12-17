@@ -82,6 +82,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
   );
 
   const [screenState, setScreenState] = useState<InterviewScreenState>('active');
+  const [finalSaved, setFinalSaved] = useState(false);
   const [step, setStep] = useState<number>(1);
   const [orgName, setOrgName] = useState<string>('');
   const [consentChecked, setConsentChecked] = useState<boolean>(false);
@@ -112,6 +113,13 @@ export const PublicCustomerInterviewView: React.FC = () => {
         }
         const data = await res.json();
         if (!mounted) return;
+        if (data.responseCount >= 3 && data.consentGiven) {
+          setFinalSaved(true);
+          setStep(3);
+          setConsentChecked(true);
+          setQuestionText('Your answers are saved.');
+          setQuestionHelper('Complete the interview to submit your responses.');
+        }
         if (data.status === 'COMPLETED') setScreenState('completed');
         else if (data.status === 'WITHDRAWN') setScreenState('withdrawn');
         else if (data.status === 'ABANDONED') setScreenState('abandoned');
@@ -133,7 +141,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
       setErrorMsg('Please confirm voluntary participation consent before submitting.');
       return;
     }
-    if (!answer.trim()) {
+    if (!finalSaved && !answer.trim()) {
       setErrorMsg('Please enter your response or choose Skip question.');
       return;
     }
@@ -141,47 +149,51 @@ export const PublicCustomerInterviewView: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/v1/public/interviews/${encodeURIComponent(token)}/response`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: questionText,
-          answer: answer.trim(),
-          consentGiven: consentChecked,
-          step: step + 1,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to record response.');
-      }
-
-      if (step >= 3) {
-        const cleanOrg = orgName.trim() || 'Participant Organization';
-        const completeRes = await fetch(
-          `/api/v1/public/interviews/${encodeURIComponent(token)}/complete`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationName: cleanOrg }),
-          }
-        );
-        const completeData = await completeRes.json();
-        if (!completeRes.ok) {
-          throw new Error(completeData.error || 'Could not finalize interview.');
+      // Answer persistence and completion are distinct commits. Retry only the latter.
+      if (!finalSaved) {
+        const res = await fetch(`/api/v1/public/interviews/${encodeURIComponent(token)}/response`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: questionText,
+            answer: answer.trim(),
+            consentGiven: consentChecked,
+            step: step + 1,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to record response.');
         }
-        await refreshFromBackend();
-        setScreenState('completed');
-        return;
+        if (step < 3) {
+          setStep((s) => s + 1);
+          setIsAdaptiveFollowUp(true);
+          setQuestionText(
+            data.nextQuestion || 'Roughly how much team time does that process require each day?'
+          );
+          setQuestionHelper(data.helperText || 'Adaptive follow-up derived from your previous response.');
+          setAnswer('');
+          return;
+        }
+        setFinalSaved(true);
+        setQuestionText('Your answers are saved.');
+        setQuestionHelper('Complete the interview to submit your responses.');
       }
-
-      setStep((s) => s + 1);
-      setIsAdaptiveFollowUp(true);
-      setQuestionText(
-        data.nextQuestion || 'Roughly how much team time does that process require each day?'
+      const cleanOrg = orgName.trim() || 'Participant Organization';
+      const completeRes = await fetch(
+        `/api/v1/public/interviews/${encodeURIComponent(token)}/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ organizationName: cleanOrg }),
+        }
       );
-      setQuestionHelper(data.helperText || 'Adaptive follow-up derived from your previous response.');
-      setAnswer('');
+      const completeData = await completeRes.json();
+      if (!completeRes.ok) {
+        throw new Error(completeData.error || 'Could not finalize interview.');
+      }
+      await refreshFromBackend();
+      setScreenState('completed');
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit response.');
     } finally {
@@ -409,6 +421,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
                     </label>
                     <textarea
                       id="participant-answer"
+                      hidden={finalSaved}
                       rows={4}
                       value={answer}
                       onFocus={() => setIsTyping(true)}
@@ -436,7 +449,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleSkipQuestion}
-                      disabled={loading}
+                      disabled={loading || finalSaved}
                       className="min-h-[44px] px-4 py-2 text-[14px] font-medium text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface-secondary transition-colors"
                     >
                       Skip question

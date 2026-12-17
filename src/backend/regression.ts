@@ -54,47 +54,17 @@ export interface RegressionEvent {
 }
 
 export function detectCycle(edges: GraphEdge[]): boolean {
-  const adj = new Map<string, string[]>();
-  for (const edge of edges) {
-    const list = adj.get(edge.from) || [];
-    list.push(edge.to);
-    adj.set(edge.from, list);
-  }
-
-  const visited = new Set<string>();
-  const recStack = new Set<string>();
-
-  function dfs(node: string): boolean {
-    visited.add(node);
-    recStack.add(node);
-
-    const neighbors = adj.get(node) || [];
-    for (const neighbor of neighbors) {
-      if (!visited.has(neighbor)) {
-        if (dfs(neighbor)) return true;
-      } else if (recStack.has(neighbor)) {
-        return true;
-      }
-    }
-
-    recStack.delete(node);
-    return false;
-  }
-
-  for (const node of adj.keys()) {
-    if (!visited.has(node)) {
-      if (dfs(node)) return true;
-    }
-  }
-
-  return false;
+  return orderedNodes([], edges) === null;
 }
 
 export function topologicalSort(nodes: GraphNode[], edges: GraphEdge[]): string[] {
-  if (detectCycle(edges)) {
-    throw new Error('Circular dependency detected in decision graph!');
-  }
+  const order = orderedNodes(nodes, edges);
+  if (!order) throw new Error('Circular dependency detected in decision graph!');
+  return order;
+}
 
+// One iterative traversal for validation and ordering, including long dependency chains.
+function orderedNodes(nodes: GraphNode[], edges: GraphEdge[]): string[] | null {
   const inDegree = new Map<string, number>();
   const adj = new Map<string, string[]>();
 
@@ -117,8 +87,8 @@ export function topologicalSort(nodes: GraphNode[], edges: GraphEdge[]): string[
   }
 
   const order: string[] = [];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index];
     order.push(current);
     for (const next of adj.get(current) || []) {
       const nextDeg = (inDegree.get(next) ?? 1) - 1;
@@ -127,11 +97,7 @@ export function topologicalSort(nodes: GraphNode[], edges: GraphEdge[]): string[
     }
   }
 
-  if (order.length !== inDegree.size) {
-    throw new Error('Circular dependency detected during topological sort!');
-  }
-
-  return order;
+  return order.length === inDegree.size ? order : null;
 }
 
 function isNodeFailing(node: GraphNode, nowMs: number): boolean {

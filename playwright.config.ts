@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
+
+// Ephemeral credential shared only between the disposable web server and its test workers.
+if (!process.env.PLAYWRIGHT_BASE_URL) process.env.LOCAL_JUDGE_KEY ??= randomUUID();
 
 const candidateExecutable =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
@@ -58,6 +62,7 @@ export default defineConfig({
           MONGODB_URI: '',
           FOUNDEROPS_ADMIN_PASSCODE: '',
           GEMINI_API_KEY: '',
+          FOUNDEROPS_JUDGE_PASSCODE: process.env.LOCAL_JUDGE_KEY!,
           FOUNDEROPS_STORE_PATH: `/tmp/founderops-playwright-${process.pid}.json`,
         },
       },

@@ -2,10 +2,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 
 async function checkMobilePage(page: Page) {
+  await expect(page.locator('body')).toHaveCSS('font-family', /Plus Jakarta Sans/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (page.viewportSize()?.width !== 390) return;
   const result = await new AxeBuilder({ page }).analyze();
   expect.soft(result.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
-  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
 }
 
 async function authenticateWorkspace(page: Page) {
@@ -186,6 +188,25 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
     expect(founderCalls).toEqual([]);
 
     if (process.env.PLAYWRIGHT_BASE_URL) return;
+    await page.getByRole('button', { name: /Resume interview/i }).click();
+    await page.getByRole('checkbox').check();
+    const saved = () => request.get('/api/v1/public/interviews/' + interviewToken).then(r => r.json());
+    for (const [index, text] of ['We manually dispatch freight.', 'Calls take two hours each shift.'].entries()) {
+      await page.getByLabel('Your response').fill(text);
+      await page.getByRole('button', { name: 'Submit response' }).click();
+      await expect(page.getByText('Question ' + (index + 2) + ' of 3')).toBeVisible();
+    }
+    await page.getByLabel('Your response').fill('We are willing to pay $500 for a pilot.');
+    await page.route('**/complete', route => route.fulfill({ status: 503, json: { error: 'Retry completion' } }), { times: 1 });
+    const finish = page.getByRole('button', { name: 'Complete interview' });
+    await finish.click();
+    await expect(page.getByText('Retry completion')).toBeVisible();
+    if (page.viewportSize()?.width === 390) await page.reload();
+    await finish.click();
+    await page.getByRole('button', { name: 'Withdraw my response' }).click();
+    await expect(page.getByText('Participation removed')).toBeVisible();
+    expect(await saved()).toMatchObject({ responseCount: 3, status: 'WITHDRAWN' });
+    expect(founderCalls).toEqual([]);
     await request.post('/api/v1/workspace/reset', {
       headers: { Authorization: `Bearer ${token}` },
       data: {},

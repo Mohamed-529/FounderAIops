@@ -1,3 +1,4 @@
+import type { FounderAccount } from './founders.ts';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -238,7 +239,7 @@ export interface StoredGraphSnapshot {
 }
 
 export interface AppDatabase {
-  founders?: import('./founders.ts').FounderAccount[];
+  founders?: FounderAccount[];
   revokedSessions?: Record<string, number>;
   aiUsage?: { day: string; total: number; byWorkspace: Record<string, number> };
   workspaces: StoredWorkspace[];
