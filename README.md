@@ -4,7 +4,7 @@ FounderOps is a full-stack decision intelligence platform that continuously vali
 
 ## Phase 12.1 status
 
-[Recovery evidence and limits](PHASE_12_1_RECOVERY.md) supersede earlier release and benchmark claims. Live Gemini extraction, classification and interview samples passed with isolated local storage. Free-tier access and MongoDB Atlas recovery remain unverified.
+[Recovery evidence and limits](./docs/PHASE_12_1_RECOVERY.md) supersede earlier release and benchmark claims. Live Gemini extraction, classification and interview samples passed with isolated local storage. Free-tier access and MongoDB Atlas recovery remain unverified.
 
 - Evidence PASS makes a decision eligible for review. Only **Approve decision** by an authenticated founder with the current version can set APPROVED. Override is a separate, reasoned judgment. Launching an interview requires its own approval.
 - Monitor shows current data and recorded workspace revisions. Legacy summaries lack replayable state. SHA-256 detects changes against the recorded digest. It cannot prevent a database administrator from rewriting the store.
@@ -119,5 +119,8 @@ npm run test:e2e
 - [`docs/TIME_SAVED_REPORT.md`](./docs/TIME_SAVED_REPORT.md) — Modeled steps and historical latency figures
 - [`docs/HUMAN_JUDGMENT_REPORT.md`](./docs/HUMAN_JUDGMENT_REPORT.md) — Version-bound approvals, stale-state guards & human-in-the-loop auditability
 - [`docs/RESPONSIBLE_AI_AND_PRIVACY.md`](./docs/RESPONSIBLE_AI_AND_PRIVACY.md) — Consent gates, zero internal leakage, withdrawal-to-regression loop & security hardening
-- [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — 10 Winning X-Factors, judging criteria alignment, 3-minute demo script & Devpost submission copy
-- [Current verification and release limits](PHASE_12_1_RECOVERY.md)
+- [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — Judging mechanisms, 3-minute demo script and Devpost submission copy
+- [Current verification and release limits](./docs/PHASE_12_1_RECOVERY.md)
+- [Independent verification](./docs/CODEX_FINAL_VERIFICATION.md)
+- [Product specification](./docs/PRODUCT_SPEC.md) · [System design](./docs/SYSTEM_DESIGN.md) · [Phases](./docs/PHASES.md)
+- [Engineering rules](./docs/RULES.md) · [Skills](./docs/SKILLS.md) · [All documentation](./docs/)

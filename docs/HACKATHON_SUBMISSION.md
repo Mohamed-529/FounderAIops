@@ -42,4 +42,4 @@ FounderOps links evidence to acceptance criteria, assumptions and business decis
 
 ### Implementation and limits
 
-React and Express share one TypeScript application. Deterministic rules control counting and regression. Gemini can propose hypotheses, classify ambiguous text and generate follow-ups when available. Local checks use isolated storage. The production configuration requires MongoDB Atlas. See [recovery results](../PHASE_12_1_RECOVERY.md) for the release decision.
+React and Express share one TypeScript application. Deterministic rules control counting and regression. Gemini can propose hypotheses, classify ambiguous text and generate follow-ups when available. Local checks use isolated storage. The production configuration requires MongoDB Atlas. See [recovery results](./PHASE_12_1_RECOVERY.md) for the release decision.
