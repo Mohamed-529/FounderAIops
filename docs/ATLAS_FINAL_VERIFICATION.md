@@ -1,6 +1,16 @@
 # FounderOps — Final MongoDB Atlas Verification
 
-**Final Verdict: GO for Hackathon Submission & Production Atlas Demo** *(with documented deployment/multi-customer boundaries below)*
+## Follow-up after 8533213
+
+**Live Atlas verification BLOCKED.** SRV lookup failed and all three member hosts refused connections before authentication. No customer data was written. The earlier 7/7 result below applies only to the historical run.
+
+Conflicting approvals and experiment launches now return HTTP 409. Snapshot revisions survive compaction and legacy duplicate labels can be selected by unique key. Local lint, build, 69/69 automated tests and 15/15 Chromium tests passed.
+
+With MONGODB_URI set securely, run `node --import tsx scripts/verify-atlas.ts` to check stale approval rejection and snapshot revision uniqueness on Atlas. This requires permission to create and drop a disposable database with a random name.
+
+## Historical report
+
+**Historical verdict: GO for Hackathon Submission & Production Atlas Demo** *(with documented deployment/multi-customer boundaries below)*
 
 - **Baseline Commit**: `debb6b6967552f1468b4cb22bb33eef2d546d9c7` ([Phase 12.1 Recovery](./PHASE_12_1_RECOVERY.md) & [Codex Verification](./CODEX_FINAL_VERIFICATION.md))
 - **Verification Window (UTC)**: `2026-12-17T02:40:09.331Z` → `2026-12-17T02:41:00.051Z`

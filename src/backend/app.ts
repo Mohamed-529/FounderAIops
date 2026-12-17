@@ -24,6 +24,7 @@ import {
   computeDecisionVersionHash,
   dbInstance,
   DocumentSizeLimitError,
+  StaleCommitError,
   redactMongoSecrets,
   type StoredDecision,
   verifyAuditChain,
@@ -41,7 +42,7 @@ import { classifyEvidenceHybrid, classifyEvidenceText, stripMarkdownJsonFences }
 import { validateProductionReadiness } from './env.ts';
 import { verifyEvidenceProvenance } from './provenance.ts';
 import {
-  createInterviewToken,
+  buildInterviewSession,
   getAuthorizedPublicSession,
   recordInterviewResponse,
   completeInterviewSession,
@@ -224,6 +225,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
           .catch((err: unknown) => {
             handlingPersistenceError = true;
             releaseOnce();
+            if (err instanceof StaleCommitError) {
+              res.status(409);
+              rawJson({ error: 'STALE_VERSION_PRECONDITION: ' + err.message });
+              return;
+            }
             if (err instanceof DocumentSizeLimitError) {
               res.status(413);
               rawJson({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
@@ -1102,7 +1108,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         idempotencyKey,
         responseSnapshot: structuredClone(responseBody),
       });
-    });
+    }, { requireCurrentRevision: true });
 
     broadcastSseEvent('JUDGMENT_RECORDED', { decisionId: id, actionType, status: resultingStatus }, workspaceId);
     res.json({ success: true, decisionId: id, status: resultingStatus, snapshotHash, versionHash: nextVersionHash });
@@ -1578,7 +1584,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    const token = createInterviewToken(expId, workspaceId);
+    const session = buildInterviewSession(expId, workspaceId);
+    const token = session.token;
     const origin = resolvePublicOrigin(req);
     const shareUrl = `${origin}/i/${token}`;
     const responseBody = {
@@ -1589,6 +1596,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     };
 
     dbInstance.commit((d) => {
+      d.interviewSessions[token] = session;
       const target = d.experiments.find((e) => e.id === expId && e.workspaceId === workspaceId);
       if (target) {
         target.status = 'RUNNING';
@@ -1614,7 +1622,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         idempotencyKey,
         responseSnapshot: structuredClone(responseBody),
       });
-    });
+    }, { requireCurrentRevision: true });
 
     broadcastSseEvent('EXPERIMENT_LAUNCHED', { experimentId: expId, shareUrl }, workspaceId);
     res.json(responseBody);

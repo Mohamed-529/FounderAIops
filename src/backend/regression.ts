@@ -243,7 +243,15 @@ export function computeDependencyGraph(
   db = dbInstance.getDb()
 ): DependencyGraph {
   const history = db.graphSnapshots.filter(s => s.workspaceId === workspaceId && s.decisions);
-  const selected = version === 'v1.2' ? history[1] : history.find(s => s.version === version);
+  // Address legacy duplicate labels by immutable ID, never by array order.
+  const labels = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const snap of history) {
+    if (labels.has(snap.version)) duplicates.add(snap.version);
+    labels.add(snap.version);
+  }
+  const key = (s: typeof history[number]) => duplicates.has(s.version) ? s.version + '-' + s.id : s.version;
+  const selected = version === 'v1.2' ? history[1] : history.find(s => key(s) === version);
   if (version !== 'v1.3' && (!selected || !verifySnapshot(selected))) {
     throw new Error('Snapshot unavailable or failed integrity verification.');
   }
@@ -353,7 +361,7 @@ export function computeDependencyGraph(
   const evaluation = evaluateGraphRegression(dynNodes, dynEdges, { nowMs });
   return {
     nodes: dynNodes, edges: dynEdges, evaluation,
-    snapshots: history.map(({ version, timestamp, description, hash }) => ({ version, timestamp, description, hash })),
+    snapshots: history.map(s => ({ version: key(s), timestamp: s.timestamp, description: s.description, hash: s.hash })),
   };
 }
 

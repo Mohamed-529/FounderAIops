@@ -7,6 +7,12 @@ export const MAX_MONGO_BSON_BYTES = 16 * 1024 * 1024; // 16,777,216 bytes MongoD
 export const SAFE_APP_STATE_BSON_LIMIT = 15_500_000;
 export const INLINE_HISTORY_COMPACT_BSON_THRESHOLD = 8_000_000;
 
+export class StaleCommitError extends Error {
+  constructor() {
+    super('Workspace changed during approval. Refresh and review the current version.');
+  }
+}
+
 export class DocumentSizeLimitError extends Error {
   public readonly statusCode = 413;
   public readonly byteLength: number;
@@ -247,6 +253,7 @@ export interface AppDatabase {
     timestamp: string;
   }>;
   graphSnapshots: StoredGraphSnapshot[];
+  graphRevision?: number;
   auditChainAnchors?: Record<string, { baseSeq: number; basePrevHash: string }>;
 }
 
@@ -464,6 +471,11 @@ export function calculateStateBsonBytes(db: AppDatabase, revision = 1): number {
 
 // Capture the entire tenant graph once per changed transaction, including cascade effects.
 export function captureGraphs(db: AppDatabase): AppDatabase {
+  // Migrate legacy stores without changing any previously signed snapshot.
+  db.graphRevision ??= db.graphSnapshots.reduce((max, snap) => {
+    const n = Number(/^rev-(\d+)$/.exec(snap.version)?.[1]);
+    return Number.isSafeInteger(n) ? Math.max(max, n) : max;
+  }, 0);
   for (const { workspaceId } of db.workspaces) {
     const decisions = db.decisions.filter(d => d.workspaceId === workspaceId);
     const prior = db.graphSnapshots.find(s => s.workspaceId === workspaceId && s.decisions);
@@ -471,7 +483,7 @@ export function captureGraphs(db: AppDatabase): AppDatabase {
     if (prior?.stateHash === stateHash || (!prior && !decisions.length)) continue;
     const affected = decisions.filter(d => ['REVALIDATION', 'PAUSED'].includes(d.status));
     const payload = {
-      id: crypto.randomUUID(), workspaceId, version: 'rev-' + (db.graphSnapshots.filter(s => s.workspaceId === workspaceId).length + 1),
+      id: crypto.randomUUID(), workspaceId, version: 'rev-' + (++db.graphRevision),
       timestamp: new Date().toISOString(),
       description: prior ? db.auditEvents.find(a => a.workspaceId === workspaceId)?.meta || 'Decision update' : 'Initial recorded state',
       decisions: JSON.parse(JSON.stringify(decisions)) as StoredDecision[], stateHash,
@@ -952,6 +964,7 @@ export class PersistentDatabase {
   private mongoClient: MongoClient | null = null;
   private mongoDbName = 'founderops';
   private mongoRevision = 1;
+  private writeEpoch = 0;
   private mongoConnected = false;
   private mongoError: string | null = null;
   private mongoIndexesVerified = false;
@@ -1341,6 +1354,7 @@ export class PersistentDatabase {
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
       approvalSnapshots: Array.isArray(parsed.approvalSnapshots) ? parsed.approvalSnapshots : [],
       graphSnapshots: parsed.graphSnapshots ?? [],
+      graphRevision: parsed.graphRevision,
       auditChainAnchors: parsed.auditChainAnchors,
     }));
   }
@@ -1383,7 +1397,8 @@ export class PersistentDatabase {
   private enqueueDurableMongoPersist(
     snapshot: AppDatabase,
     archivedBatch: ArchivedHistoryBatch,
-    replayMutator?: (db: AppDatabase) => void
+    replayMutator?: (db: AppDatabase) => void,
+    requireCurrentRevision = false
   ): void {
     if (!this.mongoClient) {
       this.lastCommitWritePromise = Promise.resolve();
@@ -1393,7 +1408,10 @@ export class PersistentDatabase {
     const client = this.mongoClient;
     const dbName = this.mongoDbName;
 
+    const queuedEpoch = this.writeEpoch;
     const persistOperation = async () => {
+      // A queued snapshot may include a mutation that lost a prior CAS.
+      if (queuedEpoch !== this.writeEpoch) throw new StaleCommitError();
       try {
         const col = client
           .db(dbName)
@@ -1428,6 +1446,7 @@ export class PersistentDatabase {
             this.mongoError = null;
             this.mongoLastPersistedAt = persistedAt;
             if (attempt > 0) {
+              this.writeEpoch++;
               this.data = structuredClone(candidateState);
               this.data.graphSnapshots.forEach(freezeHistory);
               if (!isJsonFallbackDisabled()) {
@@ -1441,6 +1460,16 @@ export class PersistentDatabase {
 
           // Optimistic CAS conflict (another writer modified primary or document missing): reload & replay mutator
           const latest = await col.findOne({ _id: 'primary' });
+          if (requireCurrentRevision) {
+            // Never replay a signed judgment or launch against unreviewed data.
+            if (!latest) throw new Error('Missing primary state during conditional write');
+            this.data = this.normalizeLoaded(structuredClone(latest.state));
+            this.mongoRevision = latest.revision ?? 1;
+            this.lastDurableSnapshot = structuredClone(this.data);
+            this.writeEpoch++;
+            if (!isJsonFallbackDisabled()) this.saveLocalFile(this.data);
+            throw new StaleCommitError();
+          }
           if (!latest) {
             await col.replaceOne(
               { _id: 'primary' },
@@ -1483,6 +1512,8 @@ export class PersistentDatabase {
           throw new Error('CONCURRENT_WRITE_CONFLICT: Exhausted optimistic concurrency retries against MongoDB Atlas.');
         }
       } catch (err) {
+        if (err instanceof StaleCommitError) throw err;
+        this.writeEpoch++;
         this.mongoWriteErrors += 1;
         this.mongoConnected = false;
         this.mongoError = redactMongoSecrets(err);
@@ -1524,7 +1555,7 @@ export class PersistentDatabase {
     return this.data;
   }
 
-  public commit(mutator: (db: AppDatabase) => void): AppDatabase {
+  public commit(mutator: (db: AppDatabase) => void, options?: { requireCurrentRevision: boolean }): AppDatabase {
     const rollbackCopy = structuredClone(this.data);
     try {
       mutator(this.data);
@@ -1537,7 +1568,7 @@ export class PersistentDatabase {
       }
       if (this.mongoClient) {
         const snapshot = structuredClone(this.data);
-        this.enqueueDurableMongoPersist(snapshot, archivedBatch, mutator);
+        this.enqueueDurableMongoPersist(snapshot, archivedBatch, mutator, options?.requireCurrentRevision);
       }
       return this.data;
     } catch (err) {

@@ -147,11 +147,11 @@ export function ensureRevalidationExperimentDraft(
   });
 }
 
-export function createInterviewToken(
+export function buildInterviewSession(
   experimentId: string,
   workspaceId: string,
   ttlMs = 7 * 24 * 60 * 60 * 1000
-): string {
+): InterviewSession {
   const token = `token-${crypto.randomBytes(12).toString('hex')}`;
   const now = Date.now();
   const session: InterviewSession = {
@@ -168,6 +168,12 @@ export function createInterviewToken(
     responses: [],
   };
 
+  return session;
+}
+
+export function createInterviewToken(experimentId: string, workspaceId: string, ttlMs?: number): string {
+  const session = buildInterviewSession(experimentId, workspaceId, ttlMs);
+  const token = session.token;
   dbInstance.commit((db) => {
     db.interviewSessions[token] = session;
   });

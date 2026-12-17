@@ -7,6 +7,9 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   calculateStateBsonBytes,
+  computeDecisionVersionHash,
+  createDefaultDb,
+  type AppDatabase,
   dbInstance,
   DocumentSizeLimitError,
   PersistentDatabase,
@@ -17,6 +20,7 @@ import {
 } from '../persistence.ts';
 import { issueSessionToken, verifySessionToken } from '../auth.ts';
 import { createApiApp } from '../app.ts';
+import { computeDependencyGraph } from '../regression.ts';
 
 test('Atlas isolation guard — resolveMongoDbName honors explicit override, URI path, default, and rejects illegal names', () => {
   assert.equal(
@@ -203,4 +207,95 @@ test('BSON $setOnInsert canonical snapshot verification — preserves SHA-256 ve
   } finally {
     fs.rmSync(tmpStore, { force: true });
   }
+});
+
+test('Snapshot revision keys survive repeated compaction and restart without collisions', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'revision-test-'));
+  const prev = process.env.FOUNDEROPS_MAX_BSON_BYTES;
+  try {
+    process.env.FOUNDEROPS_MAX_BSON_BYTES = '98304';
+    const store = new PersistentDatabase(path.join(tmp, 'db.json'));
+    const versions = new Set<string>();
+    const workspace = 'ws-dental-demo-01';
+    for (let i = 0; i < 15; i++) {
+      if (i === 8) store.reload();
+      store.commit(db => { db.decisions[0].subtitle = 'Revision ' + i + 'detail '.repeat(80); });
+      const latest = store.getDb().graphSnapshots.find(s => s.workspaceId === workspace)!;
+      assert.ok(verifySnapshot(latest));
+      versions.add(latest.version);
+    }
+    assert.ok(store.getDb().graphSnapshots.length < 15);
+    assert.equal(versions.size, 15);
+  } finally {
+    if (prev === undefined) delete process.env.FOUNDEROPS_MAX_BSON_BYTES;
+    else process.env.FOUNDEROPS_MAX_BSON_BYTES = prev;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Conflicting writer invalidates the reviewed gate before founder approval persists', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'approval-conflict-'));
+  const prev = dbInstance.getStoreFile();
+  dbInstance.useStoreFile(path.join(tmp, 'db.json'));
+  const workspaceId = 'ws-dental-demo-01';
+  const dec = dbInstance.getDb().decisions.find(d => d.id === 'DEC-01')!;
+  dec.status = 'NEEDS REVIEW';
+  for (const c of dec.acceptanceCriteria) {
+    c.status = 'PASS';
+    c.currentCount = c.requiredCount;
+  }
+  const expectedVersionHash = computeDecisionVersionHash(dec);
+  let remote = structuredClone(dbInstance.getDb());
+  const changed = remote.decisions.find(d => d.id === dec.id)!;
+  changed.status = 'REVALIDATION';
+  changed.acceptanceCriteria[0].status = 'FAIL';
+  changed.acceptanceCriteria[0].currentCount = 0;
+  let writes = 0;
+  // Simulate a lost CAS followed by a read of the other writer's committed revision.
+  const collection = {
+    replaceOne: async (_filter: unknown, value: { state: AppDatabase }) => {
+      if (++writes === 1) return { matchedCount: 0 };
+      remote = value.state;
+      return { matchedCount: 1 };
+    },
+    findOne: async () => ({ revision: 2, state: structuredClone(remote) }),
+    bulkWrite: async () => ({}),
+  };
+  const saved = { ...dbInstance };
+  Object.assign(dbInstance, { mongoClient: { db: () => ({ collection: () => collection }) }, mongoConnected: true });
+  const server = createApiApp().listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const token = issueSessionToken({ workspaceId, role: 'founder', userId: 'test', email: 'test@example.org',
+      founderName: 'Founder', demoMode: false });
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const res = await fetch(url + '/api/v1/decisions/DEC-01/judgment', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actionType: 'approve', expectedVersionHash }),
+    });
+    assert.equal(res.status, 409);
+    assert.equal(writes, 1);
+    assert.equal(remote.approvalSnapshots.length, 0);
+    assert.equal(dbInstance.getDb().decisions.find(d => d.id === dec.id)?.status, 'REVALIDATION');
+    assert.equal(dbInstance.getDb().approvalSnapshots.length, 0);
+  } finally {
+    server.close();
+    Object.assign(dbInstance, saved);
+    dbInstance.useStoreFile(prev);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Legacy duplicate revision labels require unambiguous replay keys without rewriting signed history', () => {
+  const db = createDefaultDb();
+  const legacy = createDefaultDb().graphSnapshots[0];
+  const original = db.graphSnapshots[0];
+  assert.equal(original.version, legacy.version);
+  db.graphSnapshots.push(legacy);
+  const graph = (key: string) => computeDependencyGraph(key, Date.now(), original.workspaceId, db);
+  assert.throws(() => graph(original.version), /Snapshot unavailable/);
+  const keys = graph('v1.3').snapshots.map(s => s.version);
+  assert.equal(new Set(keys).size, 2);
+  for (const key of keys) assert.ok(graph(key).nodes.length);
+  assert.ok(verifySnapshot(original) && verifySnapshot(legacy));
 });
