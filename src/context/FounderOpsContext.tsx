@@ -46,6 +46,8 @@ interface FounderOpsContextValue {
   authToken: string | null;
   authUser: AuthenticatedUser | null;
   authRequired: boolean;
+  showSignInReveal: boolean;
+  dismissSignInReveal: () => void;
   getAuthHeaders: (extra?: Record<string, string>) => Record<string, string>;
   loginWithPasscode: (email: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
   refreshFromBackend: () => Promise<void>;
@@ -150,8 +152,14 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
   const [authRequired, setAuthRequired] = useState<boolean>(false);
+  const [showSignInReveal, setShowSignInReveal] = useState<boolean>(false);
+  const hasPlayedRevealRef = useRef<boolean>(false);
   const authTokenRef = useRef<string | null>(null);
   const authUserRef = useRef<AuthenticatedUser | null>(null);
+
+  const dismissSignInReveal = useCallback(() => {
+    setShowSignInReveal(false);
+  }, []);
 
   useEffect(() => {
     authTokenRef.current = authToken;
@@ -320,6 +328,14 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         authTokenRef.current = data.token;
         authUserRef.current = data.user;
+        if (!hasPlayedRevealRef.current) {
+          hasPlayedRevealRef.current = true;
+          setActiveScreenState('overview');
+          if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+            window.history.replaceState({ screen: 'overview' }, '', '/');
+          }
+          setShowSignInReveal(true);
+        }
         setAuthToken(data.token);
         setAuthUser(data.user);
         setAuthRequired(false);
@@ -687,6 +703,8 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         authToken,
         authUser,
         authRequired,
+        showSignInReveal,
+        dismissSignInReveal,
         getAuthHeaders,
         loginWithPasscode,
         refreshFromBackend,

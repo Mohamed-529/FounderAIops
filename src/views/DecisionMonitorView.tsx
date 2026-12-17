@@ -39,8 +39,8 @@ import {
 import { useFounderOps, formatINR } from '../context/FounderOpsContext';
 import { DependencyGraph, GraphNode } from '../backend/regression';
 
-const NODE_WIDTH = 212;
-const NODE_HEIGHT = 76;
+const NODE_WIDTH = 232;
+const NODE_HEIGHT = 84;
 
 type FacetLayer = 'EVIDENCE' | 'CRITERION' | 'ASSUMPTION' | 'DECISION';
 type FacetHealth = 'CRITICAL' | 'REVIEW' | 'VALID';
@@ -116,7 +116,7 @@ const DecisionGraphNode: React.FC<NodeProps<FounderFlowNode>> = ({ data }) => {
 
   return (
     <div
-      className={`w-[212px] rounded-lg border px-3 py-2.5 shadow-2xs transition-all duration-200 ${cardTone} ${
+      className={`w-[232px] rounded-lg border px-3.5 py-2.5 shadow-2xs transition-all duration-200 ${cardTone} ${
         isSelected ? 'ring-2 ring-primary-interaction/70 shadow-md' : ''
       } ${isCascadeHighlighted ? 'ring-2 ring-critical shadow-md scale-[1.02]' : ''} ${
         isDimmedByFilter ? 'opacity-25' : 'opacity-100'
@@ -127,15 +127,15 @@ const DecisionGraphNode: React.FC<NodeProps<FounderFlowNode>> = ({ data }) => {
         position={Position.Left}
         className="!w-1.5 !h-1.5 !bg-border-strong !border-surface"
       />
-      <div className="flex items-center justify-between gap-1.5 mb-1">
-        <span className="font-mono text-[10px] font-semibold tracking-[0.04em] text-text-muted uppercase">
+      <div className="flex items-center justify-between gap-1.5 mb-1.5">
+        <span className="font-mono text-[12px] font-semibold tracking-[0.03em] text-text-muted uppercase">
           {graphNode.id}
         </span>
-        <span className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold truncate ${statusTone}`}>
+        <span className={`px-1.5 py-0.5 rounded font-mono text-[12px] font-semibold truncate ${statusTone}`}>
           {graphNode.status}
         </span>
       </div>
-      <div className="font-label text-[12px] font-semibold text-text-primary leading-snug truncate">
+      <div className="font-label text-[14px] font-semibold text-text-primary leading-snug truncate">
         {graphNode.label}
       </div>
       <Handle
@@ -222,7 +222,7 @@ function layoutWithDagre(
 ): { nodes: FounderFlowNode[]; edges: FounderFlowEdge[] } {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({ rankdir: 'LR', ranksep: 68, nodesep: 28, marginx: 24, marginy: 24 });
+  g.setGraph({ rankdir: 'LR', ranksep: 76, nodesep: 32, marginx: 24, marginy: 24 });
 
   for (const node of graphData.nodes) {
     g.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
@@ -346,7 +346,7 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
   useEffect(() => {
     if (nodes.length > 0) {
       const id = window.setTimeout(() => {
-        fitView({ padding: 0.18, duration: 280 });
+        fitView({ padding: 0.16, duration: 280 });
       }, 40);
       return () => window.clearTimeout(id);
     }
@@ -365,7 +365,7 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
     <div className="bg-surface border border-border rounded-xl shadow-2xs overflow-hidden">
       {/* Graph Layer Rail & Zoom Controls */}
       <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-3 bg-surface">
-        <div className="flex flex-wrap items-center gap-2.5 font-mono text-[10.5px] font-semibold text-text-secondary">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[12px] font-semibold text-text-secondary">
           <span>1. EVIDENCE</span>
           <span aria-hidden="true">→</span>
           <span>2. CRITERIA</span>
@@ -379,29 +379,29 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
             type="button"
             onClick={() => zoomOut({ duration: 200 })}
             aria-label="Zoom out"
-            className="w-7 h-7 inline-flex items-center justify-center border border-border rounded hover:bg-surface-secondary text-text-primary transition-colors"
+            className="w-8 h-8 inline-flex items-center justify-center border border-border rounded-md hover:bg-surface-secondary text-text-primary transition-colors"
           >
             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <span className="px-2 h-7 inline-flex items-center justify-center border border-border rounded font-mono text-[11px] text-text-secondary tabular-nums min-w-[52px]">
+          <span className="px-2.5 h-8 inline-flex items-center justify-center border border-border rounded-md font-mono text-[12px] text-text-secondary tabular-nums min-w-[56px]">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={() => zoomIn({ duration: 200 })}
             aria-label="Zoom in"
-            className="w-7 h-7 inline-flex items-center justify-center border border-border rounded hover:bg-surface-secondary text-text-primary transition-colors"
+            className="w-8 h-8 inline-flex items-center justify-center border border-border rounded-md hover:bg-surface-secondary text-text-primary transition-colors"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
-            onClick={() => fitView({ padding: 0.18, duration: 260 })}
+            onClick={() => fitView({ padding: 0.16, duration: 260 })}
             aria-label="Fit graph to view"
             title="Fit view"
-            className="px-2 h-7 inline-flex items-center gap-1 border border-border rounded hover:bg-surface-secondary text-text-primary font-label text-[11px] font-medium transition-colors"
+            className="px-3 h-8 inline-flex items-center gap-1.5 border border-border rounded-md hover:bg-surface-secondary text-text-primary font-label text-[14px] font-medium transition-colors"
           >
-            <Maximize2 className="w-3 h-3" aria-hidden="true" />
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Fit</span>
           </button>
         </div>
@@ -409,7 +409,7 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
 
       {/* Interactive React Flow Canvas */}
       <div
-        className="founderops-flow w-full h-[460px] transition-transform duration-300 bg-background/60"
+        className="founderops-flow w-full h-[468px] transition-transform duration-300 bg-background/60"
         style={{
           transform: isSpatial
             ? 'perspective(1200px) rotateX(6deg) rotateY(-4deg) scale(0.98)'
@@ -423,7 +423,7 @@ const MonitorFlowCanvas: React.FC<MonitorCanvasProps> = ({
           edgeTypes={EDGE_TYPES}
           onNodeClick={handleNodeClick}
           fitView
-          fitViewOptions={{ padding: 0.18 }}
+          fitViewOptions={{ padding: 0.16 }}
           minZoom={0.45}
           maxZoom={1.75}
         >
@@ -468,7 +468,7 @@ export const DecisionMonitorView: React.FC = () => {
   const [graphError, setGraphError] = useState<string | null>(null);
   const cascadeTimersRef = useRef<number[]>([]);
 
-  // Datadog-style Facet & Search State
+  // Facet & Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [facetLayers, setFacetLayers] = useState<FacetLayer[]>([]);
   const [facetHealths, setFacetHealths] = useState<FacetHealth[]>([]);
@@ -546,7 +546,7 @@ export const DecisionMonitorView: React.FC = () => {
     const affectedNodes = graphData.nodes
       .filter((n) => affectedNodeSet.has(n.id))
       .sort((a, b) => layerRank[a.type] - layerRank[b.type]);
-    const orderedIds = affectedNodes.map(n => n.id);
+    const orderedIds = affectedNodes.map((n) => n.id);
 
     const brokenEdgeKeys = graphData.edges
       .filter((e) => e.status === 'BROKEN')
@@ -558,7 +558,6 @@ export const DecisionMonitorView: React.FC = () => {
     };
   }, [affectedNodeSet, graphData]);
 
-  // Keep selectedNodeId synced cleanly to current graph nodes (zero hardcoded fallback dependency)
   useEffect(() => {
     if (!graphData?.nodes.length) return;
     const exists = graphData.nodes.some((n) => n.id === selectedNodeId);
@@ -649,7 +648,6 @@ export const DecisionMonitorView: React.FC = () => {
   const handleRunWhatIfSimulation = async () => {
     setMonitorActionBusy(true);
     try {
-      // Target the inspected evidence node's decision if available, otherwise first verified evidence across workspace
       let targetDec = decisions[0];
       let targetEv = targetDec?.evidence.find((e) => e.status === 'VERIFIED') ?? targetDec?.evidence[0];
 
@@ -740,7 +738,6 @@ export const DecisionMonitorView: React.FC = () => {
       return;
     }
 
-    // Sequential 900–1400ms regression wave across affected path
     setCascadeStep(0);
     setSelectedNodeId(cascadeNodes[0]);
     const timers: number[] = [];
@@ -759,20 +756,19 @@ export const DecisionMonitorView: React.FC = () => {
       }, Math.min(1500, cascadeNodes.length * stepMs + 350))
     );
     cascadeTimersRef.current = timers;
-  }, [cascadeNodes, clearCascadeTimers, versionSnapshot]);
+  }, [cascadeNodes, clearCascadeTimers]);
 
   const affectedDecisionIds = graphData?.evaluation?.affectedDecisions ?? [];
   const unaffectedDecisionIds = graphData?.evaluation?.unaffectedDecisions ?? [];
   const hasActiveRegression =
     graphData?.evaluation?.cascadeTriggered ?? (graphData?.edges.some((e) => e.status === 'BROKEN') ?? false);
 
-  // Dynamic primary criterion & action targets (zero hardcoded DEC-01/EXP-05 assumptions)
   const primaryCriterionNode =
     graphData?.nodes.find((n) => n.type === 'CRITERION' && affectedNodeSet.has(n.id)) ??
     graphData?.nodes.find((n) => n.type === 'CRITERION');
 
-  const primaryActionDecisionId = affectedDecisionIds[0] ?? graphData?.nodes.find(n => n.type === 'DECISION')?.id;
-  const primaryActionDecision = graphData?.nodes.find(n => n.id === primaryActionDecisionId);
+  const primaryActionDecisionId = affectedDecisionIds[0] ?? graphData?.nodes.find((n) => n.type === 'DECISION')?.id;
+  const primaryActionDecision = graphData?.nodes.find((n) => n.id === primaryActionDecisionId);
   const primaryExperiment =
     experiments.find((e) => e.linkedDecisionId === primaryActionDecisionId) ??
     experiments.find((e) => e.status === 'AWAITING APPROVAL') ??
@@ -782,20 +778,20 @@ export const DecisionMonitorView: React.FC = () => {
 
   return (
     <main className="flex-1 p-4 lg:p-6 flex flex-col gap-4 min-w-0 max-w-[1600px] w-full mx-auto">
-      {/* Datadog-Style Top Search & Telemetry Control Bar */}
-      <div className="bg-surface border border-border rounded-xl p-3.5 shadow-2xs flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Page Title & Top Search / Controls Bar */}
+      <div className="bg-surface border border-border rounded-xl p-4 lg:p-5 shadow-2xs flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-primary">
-                Decision Dependency Monitor
-              </span>
-              <span className="font-mono text-[11px] text-text-muted tabular-nums">
-                · {graphData?.nodes.length ?? 0} nodes · {persistedSnapshotCount} snapshots
+            <div className="flex flex-wrap items-center gap-2.5 mb-1">
+              <h1 className="font-headline text-[28px] lg:text-[31px] leading-[1.18] tracking-[-0.025em] font-bold text-text-primary">
+                Decision Monitor
+              </h1>
+              <span className="font-mono text-[12px] text-text-secondary tabular-nums px-2 py-0.5 rounded bg-surface-secondary border border-border">
+                {graphData?.nodes.length ?? 0} nodes · {persistedSnapshotCount} snapshots
               </span>
             </div>
-            <p className="font-body text-[13px] text-text-secondary mt-0.5">
-              Inspect evidence-to-decision causality, isolate affected regression branches, and simulate changes safely.
+            <p className="font-body text-[15px] text-text-secondary">
+              Trace evidence-to-decision causality, isolate affected dependency branches, compare historical state, and simulate changes safely.
             </p>
           </div>
 
@@ -806,7 +802,7 @@ export const DecisionMonitorView: React.FC = () => {
                 type="button"
                 disabled={!graphData?.snapshots[1]}
                 onClick={() => setVersionSnapshot(graphData!.snapshots[1].version)}
-                className={`px-2.5 py-1 rounded font-mono text-[12px] font-medium shrink-0 transition-colors ${
+                className={`px-3 py-1.5 rounded-md font-mono text-[14px] font-medium shrink-0 transition-colors ${
                   versionSnapshot === graphData?.snapshots[1]?.version
                     ? 'bg-success-container text-on-success-container shadow-xs'
                     : 'text-text-secondary hover:text-text-primary'
@@ -817,7 +813,7 @@ export const DecisionMonitorView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setVersionSnapshot('v1.3')}
-                className={`px-2.5 py-1 rounded font-mono text-[12px] font-medium shrink-0 transition-colors ${
+                className={`px-3 py-1.5 rounded-md font-mono text-[14px] font-medium shrink-0 transition-colors ${
                   versionSnapshot === 'v1.3'
                     ? 'bg-critical-container text-on-critical-container shadow-xs'
                     : 'text-text-secondary hover:text-text-primary'
@@ -832,13 +828,13 @@ export const DecisionMonitorView: React.FC = () => {
               type="button"
               aria-pressed={isSpatial}
               onClick={() => setIsSpatial((s) => !s)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border rounded-lg font-label text-[12.5px] font-medium shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 border rounded-lg font-label text-[14px] font-medium shrink-0 transition-colors ${
                 isSpatial
                   ? 'bg-primary-container border-primary/30 text-on-primary-container'
                   : 'bg-surface hover:bg-surface-hover border-border text-text-primary'
               }`}
             >
-              <Box className="w-3.5 h-3.5" aria-hidden="true" />
+              <Box className="w-4 h-4" aria-hidden="true" />
               <span>2.5D Spatial</span>
             </button>
 
@@ -853,13 +849,13 @@ export const DecisionMonitorView: React.FC = () => {
                 role="tab"
                 aria-selected={monitorView === 'graph'}
                 onClick={() => setMonitorView('graph')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-label text-[12.5px] font-medium shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-label text-[14px] font-medium shrink-0 ${
                   monitorView === 'graph'
                     ? 'bg-surface text-text-primary shadow-xs'
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <GitFork className="w-3.5 h-3.5" aria-hidden="true" />
+                <GitFork className="w-4 h-4" aria-hidden="true" />
                 <span>Dependency graph</span>
               </button>
               <button
@@ -867,13 +863,13 @@ export const DecisionMonitorView: React.FC = () => {
                 role="tab"
                 aria-selected={monitorView === 'list'}
                 onClick={() => setMonitorView('list')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded font-label text-[12.5px] font-medium shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-label text-[14px] font-medium shrink-0 ${
                   monitorView === 'list'
                     ? 'bg-surface text-text-primary shadow-xs'
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <List className="w-3.5 h-3.5" aria-hidden="true" />
+                <List className="w-4 h-4" aria-hidden="true" />
                 <span>Accessible list</span>
               </button>
             </div>
@@ -881,18 +877,18 @@ export const DecisionMonitorView: React.FC = () => {
             <button
               type="button"
               onClick={handleReplayCascade}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[12.5px] font-medium shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[14px] font-medium shrink-0 transition-colors"
             >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
               <span>Replay cascade</span>
             </button>
           </div>
         </div>
 
-        {/* Search Query Input + Mobile Facet Toggle */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-border">
+        {/* Search Query Input + Live Cascade Playback Indicator */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-border">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <label htmlFor="monitor-search-input" className="sr-only">
               Search dependency nodes
             </label>
@@ -902,7 +898,7 @@ export const DecisionMonitorView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter graph nodes by ID, evidence quote, criterion, assumption, or status..."
-              className="w-full rounded-lg border border-border bg-background pl-8 pr-8 py-1.5 text-[12.5px] text-text-primary placeholder:text-text-muted focus:border-primary-interaction focus:outline-none"
+              className="w-full rounded-lg border border-border bg-background pl-9 pr-9 py-2 text-[15px] text-text-primary placeholder:text-text-muted focus:border-primary-interaction focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -911,7 +907,7 @@ export const DecisionMonitorView: React.FC = () => {
                 aria-label="Clear search query"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
               >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -919,21 +915,32 @@ export const DecisionMonitorView: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileFacetsOpen((v) => !v)}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface text-[12px] font-medium text-text-primary"
+            className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-border bg-surface text-[14px] font-medium text-text-primary"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
             <span>Facets</span>
           </button>
 
+          {cascadeStep !== null && cascadeNodes.length > 0 && (
+            <div
+              role="status"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-critical-container/70 border border-critical/30 text-on-critical-container font-mono text-[12px] font-semibold tabular-nums"
+            >
+              <span>
+                Step {cascadeStep + 1} of {cascadeNodes.length}: {cascadeNodes[cascadeStep]}
+              </span>
+            </div>
+          )}
+
           {hasActiveFilter && (
-            <div className="flex items-center gap-2 font-mono text-[11px] text-text-secondary">
+            <div className="flex items-center gap-2 font-mono text-[12px] text-text-secondary">
               <span className="tabular-nums">
                 Showing {matchingNodeIds.size} of {graphData?.nodes.length ?? 0} nodes
               </span>
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="px-2 py-0.5 rounded border border-border hover:bg-surface-secondary text-primary-interaction font-label text-[11px] font-medium"
+                className="px-2.5 py-1 rounded border border-border hover:bg-surface-secondary text-primary-interaction font-label text-[14px] font-medium"
               >
                 Clear filters
               </button>
@@ -943,30 +950,30 @@ export const DecisionMonitorView: React.FC = () => {
       </div>
 
       {graphError && (
-        <div role="alert" className="p-3 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[13px]">
+        <div role="alert" className="p-3.5 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[15px]">
           {graphError}
         </div>
       )}
 
-      {/* Datadog 3-Column Telemetry Workspace: Facets Rail + Graph/Snapshots + Node Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-[188px_minmax(0,1fr)_316px] gap-4 items-start">
-        {/* Left Col: Datadog Facet Filter Rail */}
+      {/* 3-Column Telemetry Workspace: Facets Rail + Graph/Snapshots + Node Inspector */}
+      <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_336px] gap-4 items-start">
+        {/* Left Col: Facet Filter Rail */}
         <aside
           aria-label="Dependency facet filters"
-          className={`bg-surface border border-border rounded-xl p-3.5 shadow-2xs flex-col gap-4 ${
+          className={`bg-surface border border-border rounded-xl p-4 shadow-2xs flex-col gap-4 ${
             mobileFacetsOpen ? 'flex' : 'hidden lg:flex'
           }`}
         >
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-text-secondary">
-              <Filter className="w-3 h-3" aria-hidden="true" />
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.05em] text-text-secondary">
+              <Filter className="w-3.5 h-3.5" aria-hidden="true" />
               Facets
             </span>
             {hasActiveFilter && (
               <button
                 type="button"
                 onClick={clearAllFilters}
-                className="font-label text-[11px] text-primary-interaction hover:underline"
+                className="font-label text-[14px] text-primary-interaction hover:underline"
               >
                 Reset
               </button>
@@ -974,18 +981,18 @@ export const DecisionMonitorView: React.FC = () => {
           </div>
 
           {/* Facet 1: Branch Impact */}
-          <div className="flex flex-col gap-1.5">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+          <div className="flex flex-col gap-2">
+            <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.04em] text-text-muted">
               Impact branch
             </span>
             {(
               [
-                { key: 'AFFECTED' as const, label: 'Affected / Cascade', count: facetCounts.branches.AFFECTED },
+                { key: 'AFFECTED' as const, label: 'Affected', count: facetCounts.branches.AFFECTED },
                 { key: 'UNAFFECTED' as const, label: 'Unaffected', count: facetCounts.branches.UNAFFECTED },
               ]
             ).map((opt) => (
-              <label key={opt.key} className="flex items-center justify-between gap-2 text-[12px] cursor-pointer py-0.5">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+              <label key={opt.key} className="flex items-center justify-between gap-2 text-[14px] cursor-pointer py-0.5">
+                <span className="inline-flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={facetBranches.includes(opt.key)}
@@ -994,14 +1001,14 @@ export const DecisionMonitorView: React.FC = () => {
                   />
                   <span className="text-text-primary truncate">{opt.label}</span>
                 </span>
-                <span className="font-mono text-[11px] text-text-muted tabular-nums">{opt.count}</span>
+                <span className="font-mono text-[12px] text-text-muted tabular-nums">{opt.count}</span>
               </label>
             ))}
           </div>
 
           {/* Facet 2: Graph Layer */}
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-border">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+          <div className="flex flex-col gap-2 pt-2.5 border-t border-border">
+            <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.04em] text-text-muted">
               Node layer
             </span>
             {(
@@ -1012,8 +1019,8 @@ export const DecisionMonitorView: React.FC = () => {
                 { key: 'DECISION' as const, label: 'Decisions', count: facetCounts.layers.DECISION },
               ]
             ).map((opt) => (
-              <label key={opt.key} className="flex items-center justify-between gap-2 text-[12px] cursor-pointer py-0.5">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+              <label key={opt.key} className="flex items-center justify-between gap-2 text-[14px] cursor-pointer py-0.5">
+                <span className="inline-flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={facetLayers.includes(opt.key)}
@@ -1022,25 +1029,25 @@ export const DecisionMonitorView: React.FC = () => {
                   />
                   <span className="text-text-primary truncate">{opt.label}</span>
                 </span>
-                <span className="font-mono text-[11px] text-text-muted tabular-nums">{opt.count}</span>
+                <span className="font-mono text-[12px] text-text-muted tabular-nums">{opt.count}</span>
               </label>
             ))}
           </div>
 
           {/* Facet 3: Health State */}
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-border">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-text-muted">
+          <div className="flex flex-col gap-2 pt-2.5 border-t border-border">
+            <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.04em] text-text-muted">
               Health state
             </span>
             {(
               [
                 { key: 'CRITICAL' as const, label: 'Failing / Risk', count: facetCounts.healths.CRITICAL },
                 { key: 'REVIEW' as const, label: 'Review / Paused', count: facetCounts.healths.REVIEW },
-                { key: 'VALID' as const, label: 'Verified / Valid', count: facetCounts.healths.VALID },
+                { key: 'VALID' as const, label: 'Verified', count: facetCounts.healths.VALID },
               ]
             ).map((opt) => (
-              <label key={opt.key} className="flex items-center justify-between gap-2 text-[12px] cursor-pointer py-0.5">
-                <span className="inline-flex items-center gap-1.5 min-w-0">
+              <label key={opt.key} className="flex items-center justify-between gap-2 text-[14px] cursor-pointer py-0.5">
+                <span className="inline-flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={facetHealths.includes(opt.key)}
@@ -1049,7 +1056,7 @@ export const DecisionMonitorView: React.FC = () => {
                   />
                   <span className="text-text-primary truncate">{opt.label}</span>
                 </span>
-                <span className="font-mono text-[11px] text-text-muted tabular-nums">{opt.count}</span>
+                <span className="font-mono text-[12px] text-text-muted tabular-nums">{opt.count}</span>
               </label>
             ))}
           </div>
@@ -1074,11 +1081,11 @@ export const DecisionMonitorView: React.FC = () => {
             </ReactFlowProvider>
           ) : (
             <div role="tabpanel" className="bg-surface border border-border rounded-xl p-5 shadow-2xs">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="font-headline text-[15px] font-semibold text-text-primary">
+              <div className="flex items-center justify-between gap-2 mb-3.5">
+                <h2 className="font-headline text-[19px] font-semibold text-text-primary">
                   Dependency nodes (Keyboard accessible)
                 </h2>
-                <span className="font-mono text-[11px] text-text-muted tabular-nums">
+                <span className="font-mono text-[12px] text-text-muted tabular-nums">
                   {matchingNodeIds.size} visible
                 </span>
               </div>
@@ -1088,24 +1095,24 @@ export const DecisionMonitorView: React.FC = () => {
                   .map((node) => {
                     const health = classifyNodeHealth(node.status);
                     return (
-                      <li key={node.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                      <li key={node.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
                         <button
                           type="button"
                           onClick={() => setSelectedNodeId(node.id)}
                           className="text-left group min-w-0 flex-1"
                         >
-                          <span className="font-mono text-[11px] font-semibold text-text-secondary mr-2">
+                          <span className="font-mono text-[12px] font-semibold text-text-secondary mr-2">
                             [{node.type}] {node.id}
                           </span>
-                          <span className="font-label text-[13px] font-semibold text-text-primary group-hover:text-primary-interaction">
+                          <span className="font-label text-[15px] font-semibold text-text-primary group-hover:text-primary-interaction">
                             {node.label}
                           </span>
-                          <span className="block font-body text-[12px] text-text-secondary mt-0.5">
+                          <span className="block font-body text-[14px] text-text-secondary mt-0.5">
                             {node.detail}
                           </span>
                         </button>
                         <span
-                          className={`px-2 py-0.5 rounded-sm font-mono text-[11px] font-semibold shrink-0 ${
+                          className={`px-2.5 py-0.5 rounded font-mono text-[12px] font-semibold shrink-0 ${
                             health === 'CRITICAL'
                               ? 'bg-critical-container text-on-critical-container'
                               : health === 'REVIEW'
@@ -1124,11 +1131,11 @@ export const DecisionMonitorView: React.FC = () => {
 
           {/* Decision Version History & Immutable Snapshots */}
           <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-headline text-[14.5px] font-semibold text-text-primary">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-headline text-[19px] font-semibold text-text-primary">
                 Recorded snapshot comparison &amp; SHA hashes
               </h2>
-              <span className="font-mono text-[11px] text-text-muted tabular-nums">
+              <span className="font-mono text-[12px] text-text-muted tabular-nums">
                 {persistedSnapshotCount} persisted revisions
               </span>
             </div>
@@ -1138,7 +1145,7 @@ export const DecisionMonitorView: React.FC = () => {
                   key={snap.version}
                   type="button"
                   onClick={() => setVersionSnapshot(snap.version)}
-                  className={`text-left p-3.5 rounded-lg border transition-colors ${
+                  className={`text-left p-4 rounded-lg border transition-colors ${
                     versionSnapshot === snap.version
                       ? hasActiveRegression
                         ? 'bg-critical-container/60 border-critical/35'
@@ -1147,14 +1154,16 @@ export const DecisionMonitorView: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-text-primary">
+                    <span className="font-mono text-[12px] font-semibold text-text-primary">
                       {snap.version} · {snap.timestamp}
                     </span>
-                    <span className="font-mono text-[10px] text-text-secondary">
+                    <span className="font-mono text-[12px] text-text-secondary">
                       SHA {snap.hash.substring(0, 10)}
                     </span>
                   </div>
-                  <p className="text-[12.5px] text-text-secondary mt-1">{snap.description}</p>
+                  <p className="text-[15px] text-text-secondary mt-1.5 leading-snug">
+                    {snap.description}
+                  </p>
                 </button>
               ))}
             </div>
@@ -1170,12 +1179,12 @@ export const DecisionMonitorView: React.FC = () => {
           aria-label="Regression impact details"
           className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-4 min-w-0"
         >
-          <div className="flex items-center justify-between pb-3 border-b border-border">
-            <h2 className="font-headline text-[15px] font-semibold text-text-primary">
+          <div className="flex items-center justify-between pb-3 border-b border-border gap-2">
+            <h2 className="font-headline text-[18px] font-semibold text-text-primary">
               Node &amp; regression inspector
             </h2>
             <span
-              className={`px-2 py-0.5 rounded-sm font-mono text-[10.5px] font-semibold ${
+              className={`px-2 py-0.5 rounded font-mono text-[12px] font-semibold shrink-0 ${
                 hasActiveRegression
                   ? 'bg-critical-container text-on-critical-container'
                   : 'bg-success-container text-on-success-container'
@@ -1187,38 +1196,38 @@ export const DecisionMonitorView: React.FC = () => {
 
           {selectedNode ? (
             <div>
-              <span className="block font-mono text-[11px] font-semibold text-text-muted">
+              <span className="block font-mono text-[12px] font-semibold text-text-muted">
                 [{selectedNode.type}] {selectedNode.id}
               </span>
-              <p className="font-title text-[14.5px] font-semibold text-text-primary mt-0.5">
+              <p className="font-title text-[16px] font-semibold text-text-primary mt-1">
                 {selectedNode.label} · {selectedNode.status}
               </p>
-              <p className="font-body text-[13px] text-text-secondary mt-1 leading-relaxed">
+              <p className="font-body text-[15px] text-text-secondary mt-1.5 leading-relaxed">
                 {selectedNode.detail}
               </p>
             </div>
           ) : (
-            <p className="font-body text-[13px] text-text-secondary">
+            <p className="font-body text-[15px] text-text-secondary">
               Select any node in the graph to inspect its lineage.
             </p>
           )}
 
           {/* Snapshot Comparison Summary */}
-          <div className="grid grid-cols-2 gap-3 p-3 bg-surface-secondary/50 rounded-lg border border-border">
+          <div className="grid grid-cols-2 gap-3 p-3.5 bg-surface-secondary/50 rounded-lg border border-border">
             <div>
-              <span className="block font-label text-[11px] font-medium text-text-secondary">
+              <span className="block font-label text-[12px] font-medium text-text-secondary">
                 Selected version
               </span>
-              <span className="font-mono text-[11.5px] font-semibold text-success">
+              <span className="font-mono text-[13px] font-semibold text-success">
                 {versionSnapshot === 'v1.3' ? 'Current' : versionSnapshot}
               </span>
             </div>
             <div>
-              <span className="block font-label text-[11px] font-medium text-text-secondary">
+              <span className="block font-label text-[12px] font-medium text-text-secondary">
                 Viewing ({versionSnapshot})
               </span>
               <span
-                className={`font-mono text-[11.5px] font-semibold ${
+                className={`font-mono text-[13px] font-semibold ${
                   primaryCriterionNode && classifyNodeHealth(primaryCriterionNode.status) === 'CRITICAL'
                     ? 'text-critical'
                     : 'text-success'
@@ -1231,17 +1240,17 @@ export const DecisionMonitorView: React.FC = () => {
 
           {/* Affected vs Preserved Decisions */}
           <div>
-            <span className="block font-label text-[12px] font-medium text-text-secondary">
+            <span className="block font-label text-[14px] font-semibold text-text-secondary">
               Affected decisions (Cascaded · {affectedDecisionIds.length})
             </span>
-            <ul className="mt-1.5 flex flex-col gap-1.5">
+            <ul className="mt-2 flex flex-col gap-2">
               {affectedDecisionIds.length === 0 ? (
-                <li className="text-[12px] text-text-secondary">No affected decisions in this snapshot.</li>
+                <li className="text-[14px] text-text-secondary">No affected decisions in this snapshot.</li>
               ) : (
                 affectedDecisionIds.map((decId) => {
                   const nodeObj = graphData?.nodes.find((n) => n.id === decId);
                   return (
-                    <li key={decId} className="flex items-center justify-between text-[12.5px] gap-2">
+                    <li key={decId} className="flex items-center justify-between text-[14px] gap-2">
                       <button
                         type="button"
                         onClick={() => navigateToDecision(decId)}
@@ -1249,7 +1258,7 @@ export const DecisionMonitorView: React.FC = () => {
                       >
                         {decId} · {nodeObj?.label ?? decId}
                       </button>
-                      <span className="font-mono text-[12px] text-text-primary tabular-nums shrink-0">
+                      <span className="font-mono text-[13px] text-text-primary tabular-nums shrink-0">
                         {formatINR(nodeObj?.budget ?? 0)}
                       </span>
                     </li>
@@ -1260,28 +1269,28 @@ export const DecisionMonitorView: React.FC = () => {
           </div>
 
           <div>
-            <span className="block font-label text-[12px] font-medium text-text-secondary">
+            <span className="block font-label text-[14px] font-semibold text-text-secondary">
               Unaffected branch (Preserved · {unaffectedDecisionIds.length})
             </span>
-            <ul className="mt-1.5 flex flex-col gap-1.5">
+            <ul className="mt-2 flex flex-col gap-2">
               {unaffectedDecisionIds.length === 0 ? (
-                <li className="text-[12px] text-text-secondary">None in this snapshot.</li>
+                <li className="text-[14px] text-text-secondary">None in this snapshot.</li>
               ) : (
                 unaffectedDecisionIds.map((decId) => {
                   const nodeObj = graphData?.nodes.find((n) => n.id === decId);
                   return (
-                    <li key={decId} className="flex items-center justify-between text-[12.5px] gap-2">
+                    <li key={decId} className="flex items-center justify-between text-[14px] gap-2">
                       <button
                         type="button"
                         onClick={() => navigateToDecision(decId)}
-                        className="text-left inline-flex items-center gap-1 text-success hover:underline font-medium truncate"
+                        className="text-left inline-flex items-center gap-1.5 text-success hover:underline font-medium truncate"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">
                           {decId} · {nodeObj?.label ?? decId}
                         </span>
                       </button>
-                      <span className="font-mono text-[12px] text-success tabular-nums shrink-0">
+                      <span className="font-mono text-[13px] text-success tabular-nums shrink-0">
                         {formatINR(nodeObj?.budget ?? 0)}
                       </span>
                     </li>
@@ -1291,12 +1300,12 @@ export const DecisionMonitorView: React.FC = () => {
             </ul>
           </div>
 
-          <div className="pt-3.5 border-t border-border flex flex-col gap-2">
+          <div className="pt-3.5 border-t border-border flex flex-col gap-2.5">
             {primaryActionDecision && (
               <button
                 type="button"
                 onClick={() => navigateToDecision(primaryActionDecision.id)}
-                className="w-full inline-flex items-center justify-center px-4 py-2 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[13px] font-medium text-center transition-colors"
+                className="w-full inline-flex items-center justify-center px-4 py-2.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[14px] font-medium text-center transition-colors"
               >
                 Inspect {primaryActionDecision.id} ({primaryActionDecision.status})
               </button>
@@ -1308,9 +1317,9 @@ export const DecisionMonitorView: React.FC = () => {
                   ? navigateToExperiment(primaryExperiment.id)
                   : setActiveScreen('experiments')
               }
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium text-center transition-colors"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium text-center transition-colors"
             >
-              <FlaskConical className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <FlaskConical className="w-4 h-4 text-primary" aria-hidden="true" />
               <span>
                 {primaryExperiment
                   ? `Targeted revalidation (${primaryExperiment.id})`
@@ -1321,7 +1330,7 @@ export const DecisionMonitorView: React.FC = () => {
               type="button"
               onClick={handleRunWhatIfSimulation}
               disabled={monitorActionBusy || versionSnapshot !== 'v1.3'}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium text-center transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium text-center transition-colors disabled:opacity-50"
             >
               <span>Simulate what-if withdrawal</span>
             </button>
@@ -1329,28 +1338,28 @@ export const DecisionMonitorView: React.FC = () => {
               type="button"
               onClick={handleRunExpirySweep}
               disabled={monitorActionBusy || versionSnapshot !== 'v1.3'}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-text-secondary border border-border rounded-lg font-label text-[12px] font-medium text-center transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-surface hover:bg-surface-hover text-text-secondary border border-border rounded-lg font-label text-[14px] font-medium text-center transition-colors disabled:opacity-50"
             >
               <span>Run autonomous expiry sweep</span>
             </button>
 
             {simulationResult && (
-              <div className="p-3 rounded-lg bg-surface-secondary/60 border border-border text-[12px] flex flex-col gap-1">
+              <div className="p-3.5 rounded-lg bg-surface-secondary/60 border border-border text-[13px] flex flex-col gap-1">
                 <span className="font-mono font-semibold text-text-primary">
                   What-if simulation (mutated: {String(simulationResult.persistedStateMutated)})
                 </span>
-                <span className="font-mono text-text-secondary tabular-nums">
+                <span className="font-mono text-[12px] text-text-secondary tabular-nums">
                   Delta at risk: {formatINR(simulationResult.additionalBudgetAtRisk)} · Affected:{' '}
                   {simulationResult.affectedDecisions.join(', ') || 'None'}
                 </span>
-                <span className="font-mono text-[11px] text-text-secondary truncate">
+                <span className="font-mono text-[12px] text-text-secondary truncate">
                   Hash: {simulationResult.baselineHash.slice(0, 8)} → {simulationResult.simulatedHash.slice(0, 8)}
                 </span>
               </div>
             )}
             {sweepResult && (
-              <div className="p-3 rounded-lg bg-surface-secondary/60 border border-border text-[12px]">
-                <span className="font-mono text-text-secondary">
+              <div className="p-3.5 rounded-lg bg-surface-secondary/60 border border-border text-[13px]">
+                <span className="font-mono text-[12px] text-text-secondary">
                   Expiry sweep: {sweepResult.expiredEvidenceCount} expired · Reopened:{' '}
                   {sweepResult.reopenedDecisions.join(', ') || 'None'}
                 </span>

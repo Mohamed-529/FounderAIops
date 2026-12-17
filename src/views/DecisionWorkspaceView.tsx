@@ -154,11 +154,14 @@ export const DecisionWorkspaceView: React.FC = () => {
   if (!selectedDecision) {
     return (
       <main className="flex-1 p-6 max-w-4xl mx-auto">
+        <h1 className="font-headline text-[28px] lg:text-[31px] font-bold text-text-primary mb-4">
+          Decision Workspace
+        </h1>
         <div className="bg-surface border border-border rounded-xl p-8 text-center">
-          <h2 className="font-headline text-[16px] font-semibold text-text-primary">
+          <h2 className="font-headline text-[19px] font-semibold text-text-primary">
             No commitments in this workspace yet
           </h2>
-          <p className="font-body text-[13px] text-text-secondary mt-1">
+          <p className="font-body text-[15px] text-text-secondary mt-1.5">
             Use New decision in the top bar to extract assumptions and deterministic acceptance rules.
           </p>
         </div>
@@ -367,7 +370,7 @@ export const DecisionWorkspaceView: React.FC = () => {
     },
   ];
 
-  // Dovetail-Inspired Right Split-Pane: Source-Linked Verbatim Evidence Stream
+  // Source-Linked Verbatim Evidence Stream
   const renderEvidencePane = () => (
     <section
       aria-label="Source-linked customer evidence"
@@ -375,10 +378,10 @@ export const DecisionWorkspaceView: React.FC = () => {
     >
       <div className="flex items-start justify-between gap-2 pb-3 border-b border-border">
         <div>
-          <span className="font-mono text-[10px] font-semibold tracking-[0.05em] text-primary uppercase block">
+          <span className="font-mono text-[12px] font-semibold tracking-[0.04em] text-primary uppercase block">
             Source-Linked Evidence ({selectedDecision.evidence.length})
           </span>
-          <h3 className="font-headline text-[15px] font-semibold text-text-primary mt-0.5">
+          <h3 className="font-headline text-[19px] font-semibold text-text-primary mt-0.5">
             Verbatim quotes &amp; provenance
           </h3>
         </div>
@@ -389,7 +392,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               setHighlightedCriterionFilter(null);
               setSelectedCriterionId(null);
             }}
-            className="font-mono text-[11px] font-semibold text-primary underline shrink-0"
+            className="font-label text-[14px] font-semibold text-primary underline shrink-0"
           >
             Showing all ({selectedDecision.evidence.length})
           </button>
@@ -397,14 +400,14 @@ export const DecisionWorkspaceView: React.FC = () => {
       </div>
 
       {highlightedCriterionFilter && (
-        <div className="px-3.5 py-2 rounded-lg bg-primary-container/70 border border-primary/25 flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] text-on-primary-container font-medium">
+        <div className="px-3.5 py-2.5 rounded-lg bg-primary-container/70 border border-primary/25 flex items-center justify-between gap-2">
+          <span className="font-mono text-[12px] text-on-primary-container font-medium">
             Spotlighting excerpts mapped to {highlightedCriterionFilter}
           </span>
           <button
             type="button"
             onClick={() => setHighlightedCriterionFilter(null)}
-            className="font-label text-[11px] font-semibold text-primary hover:underline shrink-0"
+            className="font-label text-[14px] font-semibold text-primary hover:underline shrink-0"
           >
             Clear
           </button>
@@ -413,10 +416,10 @@ export const DecisionWorkspaceView: React.FC = () => {
 
       {selectedDecision.evidence.length === 0 ? (
         <div className="p-6 text-center bg-surface-secondary/45 rounded-lg border border-border flex flex-col items-center gap-2">
-          <p className="font-headline text-[14px] font-semibold text-text-primary">
+          <p className="font-headline text-[18px] font-semibold text-text-primary">
             No customer evidence recorded yet
           </p>
-          <p className="font-body text-[12px] text-text-secondary max-w-sm">
+          <p className="font-body text-[15px] text-text-secondary max-w-sm">
             Approve and run a validation experiment to collect SHA-256 verified participant quotes.
           </p>
         </div>
@@ -432,14 +435,14 @@ export const DecisionWorkspaceView: React.FC = () => {
             return (
               <article
                 key={ev.id}
-                className={`py-4 first:pt-1 last:pb-1 flex flex-col gap-2.5 rounded-lg transition-colors ${
+                className={`py-4 first:pt-1 last:pb-1 flex flex-col gap-3 rounded-lg transition-colors ${
                   isHighlighted ? 'bg-primary-container/25 px-3 -mx-3' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap min-w-0">
                     <span
-                      className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded font-mono text-[12px] font-semibold ${
                         isWithdrawn
                           ? 'bg-critical-container text-on-critical-container'
                           : isDisputed
@@ -449,19 +452,19 @@ export const DecisionWorkspaceView: React.FC = () => {
                     >
                       {ev.status}
                     </span>
-                    <span className="font-title text-[13px] font-semibold text-text-primary truncate">
+                    <span className="font-title text-[15px] font-semibold text-text-primary truncate">
                       {ev.title}
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] text-text-muted tabular-nums break-words">
+                  <span className="font-mono text-[12px] text-text-muted tabular-nums break-words">
                     {ev.affects} · {ev.timestamp}
                   </span>
                 </div>
 
-                {/* Dovetail-style exact highlighted quotation without border-l-3 stripe */}
-                <blockquote className="p-3.5 bg-surface-secondary/65 border border-border rounded-lg text-[13px] leading-[1.55] text-text-primary">
+                {/* Exact highlighted source quotation */}
+                <blockquote className="p-3.5 bg-surface-secondary/65 border border-border rounded-lg text-[15px] leading-[1.6] text-text-primary">
                   <mark
-                    className={`rounded px-1 py-0.5 transition-colors ${
+                    className={`rounded px-1.5 py-0.5 transition-colors ${
                       isHighlighted
                         ? isWithdrawn
                           ? 'bg-critical-container text-on-critical-container'
@@ -475,28 +478,28 @@ export const DecisionWorkspaceView: React.FC = () => {
                   </mark>
                 </blockquote>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                   <span className="font-body text-text-secondary truncate">{ev.source}</span>
                   {ev.versionHash && (
-                    <code className="font-mono text-text-muted">
+                    <code className="font-mono text-[12px] text-text-muted">
                       sha256:{ev.versionHash.substring(0, 12)}
                     </code>
                   )}
                 </div>
 
                 {ev.challengeNote && (
-                  <div className="px-3 py-2 rounded-md bg-warning-container/60 border border-warning/25 text-on-warning-container text-[12px]">
+                  <div className="px-3.5 py-2.5 rounded-md bg-warning-container/60 border border-warning/25 text-on-warning-container text-[14px]">
                     <strong>Challenge note:</strong> {ev.challengeNote}
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() =>
                       setReclassifyOpenId((cur) => (cur === ev.id ? null : ev.id))
                     }
-                    className="px-2.5 py-1 border border-border rounded-md bg-surface hover:bg-surface-hover text-[11px] font-medium text-text-secondary hover:text-text-primary"
+                    className="px-3 py-1.5 border border-border rounded-lg bg-surface hover:bg-surface-hover text-[14px] font-medium text-text-secondary hover:text-text-primary"
                   >
                     Reclassify
                   </button>
@@ -505,7 +508,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                     onClick={() =>
                       setChallengeTargetId((cur) => (cur === ev.id ? null : ev.id))
                     }
-                    className="px-2.5 py-1 border border-border rounded-md bg-surface hover:bg-surface-hover text-[11px] font-medium text-text-secondary hover:text-text-primary"
+                    className="px-3 py-1.5 border border-border rounded-lg bg-surface hover:bg-surface-hover text-[14px] font-medium text-text-secondary hover:text-text-primary"
                   >
                     Challenge
                   </button>
@@ -514,7 +517,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                     disabled={isWithdrawn}
                     title={isWithdrawn ? 'Withdrawn evidence cannot be marked accepted' : undefined}
                     onClick={() => toggleEvidenceAccepted(selectedDecision.id, ev.id)}
-                    className={`px-2.5 py-1 border border-border rounded-md text-[11px] font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`px-3 py-1.5 border border-border rounded-lg text-[14px] font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
                       ev.accepted
                         ? 'bg-success-container/60 text-on-success-container border-success/30'
                         : 'bg-surface text-text-secondary hover:text-text-primary'
@@ -525,8 +528,8 @@ export const DecisionWorkspaceView: React.FC = () => {
                 </div>
 
                 {reclassifyOpenId === ev.id && (
-                  <div className="pt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-text-secondary">Set status:</span>
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] font-medium text-text-secondary">Set status:</span>
                     {(['VERIFIED', 'WITHDRAWN', 'DISPUTED'] as EvidenceStatus[]).map((st) => (
                       <button
                         key={st}
@@ -535,7 +538,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                           reclassifyEvidence(selectedDecision.id, ev.id, st);
                           setReclassifyOpenId(null);
                         }}
-                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border ${
+                        className={`px-2.5 py-1 rounded-md text-[12px] font-mono font-semibold border ${
                           ev.status === st
                             ? 'bg-primary-container text-on-primary-container border-primary/30'
                             : 'bg-surface hover:bg-surface-secondary text-text-primary border-border'
@@ -548,10 +551,10 @@ export const DecisionWorkspaceView: React.FC = () => {
                 )}
 
                 {challengeTargetId === ev.id && (
-                  <div className="pt-2 flex flex-col gap-1.5">
+                  <div className="pt-2 flex flex-col gap-2">
                     <label
                       htmlFor={`challenge-${ev.id}`}
-                      className="text-[11px] font-medium text-text-primary"
+                      className="text-[14px] font-medium text-text-primary"
                     >
                       Record challenge or contradiction
                     </label>
@@ -562,12 +565,12 @@ export const DecisionWorkspaceView: React.FC = () => {
                         value={challengeNote}
                         onChange={(e) => setChallengeNote(e.target.value)}
                         placeholder="Why does this evidence need verification?"
-                        className="flex-1 rounded-md border border-border px-2.5 py-1.5 text-[12px] text-text-primary bg-surface"
+                        className="flex-1 rounded-lg border border-border px-3 py-2 text-[15px] text-text-primary bg-surface"
                       />
                       <button
                         type="button"
                         onClick={() => handleSubmitChallenge(ev.id)}
-                        className="px-3 py-1.5 bg-primary-interaction text-on-primary-interaction rounded-md text-[12px] font-medium"
+                        className="px-3.5 py-2 bg-primary-interaction text-on-primary-interaction rounded-lg text-[14px] font-medium"
                       >
                         Save
                       </button>
@@ -585,26 +588,26 @@ export const DecisionWorkspaceView: React.FC = () => {
   const renderAssessmentSection = () => (
     <div className="flex flex-col gap-5">
       <div className="bg-surface border border-border rounded-xl p-5">
-        <h3 className="font-headline text-[14px] font-semibold text-text-primary mb-1.5">
+        <h3 className="font-headline text-[18px] font-semibold text-text-primary mb-2">
           Original commitment
         </h3>
-        <p className="font-body text-[13px] leading-[1.6] text-text-secondary max-w-prose">
+        <p className="font-body text-[15px] leading-[1.6] text-text-secondary max-w-prose">
           {selectedDecision.commitment}
         </p>
       </div>
 
       <div className="bg-surface border border-border rounded-xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
           <div>
-            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+            <h3 className="font-headline text-[18px] font-semibold text-text-primary">
               Acceptance criteria (Deterministic)
             </h3>
-            <p className="font-body text-[12px] text-text-secondary">
+            <p className="font-body text-[15px] text-text-secondary mt-0.5">
               Select any rule to spotlight its exact source excerpts in the evidence pane.
             </p>
           </div>
           <span
-            className={`font-mono text-[11px] font-semibold tabular-nums ${
+            className={`font-mono text-[12px] font-semibold tabular-nums ${
               failCount > 0 ? 'text-critical' : 'text-success'
             }`}
           >
@@ -624,25 +627,27 @@ export const DecisionWorkspaceView: React.FC = () => {
             return (
               <li
                 key={ac.id}
-                className={`py-3 px-2.5 -mx-2.5 rounded-lg transition-colors ${
+                className={`py-3.5 px-3 -mx-3 rounded-lg transition-colors ${
                   isCriterionSelected ? 'bg-primary-container/45' : ''
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <button
                     type="button"
                     onClick={() => handleSelectCriterion(ac.id)}
-                    className={`text-left text-[13px] font-medium text-text-primary transition-colors duration-150 ${
+                    className={`text-left text-[15px] font-medium text-text-primary transition-colors duration-150 ${
                       ac.status === 'FAIL'
                         ? 'hover:text-critical'
                         : 'hover:text-primary-interaction'
                     }`}
                   >
-                    <span className="font-mono text-[11px] text-text-secondary mr-2">{ac.id}</span>
+                    <span className="font-mono text-[12px] font-semibold text-text-secondary mr-2">
+                      {ac.id}
+                    </span>
                     {ac.label}
                   </button>
                   <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0 tabular-nums ${
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded font-mono text-[12px] font-semibold shrink-0 tabular-nums ${
                       ac.status === 'PASS'
                         ? 'bg-success-container text-on-success-container'
                         : ac.status === 'FAIL'
@@ -655,7 +660,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                     {ac.currentCount}/{ac.requiredCount} · {ac.status}
                   </span>
                 </div>
-                <div className="mt-2 w-full h-1.5 bg-surface-secondary rounded-full overflow-hidden">
+                <div className="mt-2.5 w-full h-2 bg-surface-secondary rounded-full overflow-hidden">
                   <motion.div
                     initial={prefersReduced ? false : { width: 0 }}
                     animate={{ width: `${pct}%` }}
@@ -686,26 +691,26 @@ export const DecisionWorkspaceView: React.FC = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="mt-4 p-3.5 rounded-lg bg-primary-container/65 border border-primary/25 text-on-primary-container flex flex-col gap-2"
+              className="mt-4 p-4 rounded-lg bg-primary-container/65 border border-primary/25 text-on-primary-container flex flex-col gap-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold">
-                  <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold">
+                  <FileSearch className="w-4 h-4" aria-hidden="true" />
                   CAUSAL TRACE · {selectedCriterion.id}
                 </span>
                 <button
                   type="button"
                   onClick={() => handleTraceToEvidence(selectedCriterion.id)}
-                  className="inline-flex items-center gap-1 font-label text-[11px] font-semibold underline hover:text-primary shrink-0"
+                  className="inline-flex items-center gap-1 font-label text-[14px] font-semibold underline hover:text-primary shrink-0"
                 >
                   <span>
                     {matchingEvidenceForSelectedCriterion.length} linked source
                     {matchingEvidenceForSelectedCriterion.length === 1 ? '' : 's'} highlighted
                   </span>
-                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
-              <p className="font-body text-[12px] text-text-primary">
+              <p className="font-body text-[15px] text-text-primary leading-relaxed">
                 {selectedCriterion.causalSummary}
               </p>
             </motion.div>
@@ -714,20 +719,20 @@ export const DecisionWorkspaceView: React.FC = () => {
       </div>
 
       {/* Falsifiable Assumptions */}
-      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-2.5">
-        <h3 className="font-headline text-[14px] font-semibold text-text-primary mb-0.5">
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
+        <h3 className="font-headline text-[18px] font-semibold text-text-primary">
           Extracted assumptions
         </h3>
         {selectedDecision.assumptions.map((asm, index) => (
           <details
             key={asm.id}
             open={index === 0}
-            className="group border border-border rounded-lg p-3 bg-surface hover:border-border-strong transition-colors"
+            className="group border border-border rounded-lg p-3.5 bg-surface hover:border-border-strong transition-colors"
           >
-            <summary className="cursor-pointer font-label text-[13px] font-medium text-text-primary flex items-center justify-between gap-2">
+            <summary className="cursor-pointer font-label text-[15px] font-semibold text-text-primary flex items-center justify-between gap-2">
               <span>{asm.title}</span>
               <span
-                className={`font-mono text-[10px] font-semibold shrink-0 px-1.5 py-0.5 rounded ${
+                className={`font-mono text-[12px] font-semibold shrink-0 px-2 py-0.5 rounded ${
                   asm.status === 'AT RISK'
                     ? 'bg-critical-container text-on-critical-container'
                     : asm.status === 'VALID'
@@ -738,7 +743,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                 {asm.status}
               </span>
             </summary>
-            <p className="text-[12px] text-text-secondary mt-2 pt-2 border-t border-border">
+            <p className="text-[15px] leading-relaxed text-text-secondary mt-2.5 pt-2.5 border-t border-border">
               {asm.detail}
             </p>
           </details>
@@ -748,25 +753,38 @@ export const DecisionWorkspaceView: React.FC = () => {
       {passCount < totalCriteria && selectedDecision.missingInfo && (
         <div className="bg-surface-secondary/70 border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="block font-label text-[12px] font-semibold text-text-primary">
+            <span className="block font-label text-[15px] font-semibold text-text-primary">
               Missing validation proof
             </span>
-            <span className="font-body text-[12px] text-text-secondary">
+            <span className="font-body text-[15px] text-text-secondary">
               {selectedDecision.missingInfo.summary}
             </span>
           </div>
-          {selectedDecision.missingInfo.linkedExperimentId && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {selectedDecision.missingInfo.linkedExperimentId && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigateToExperiment(selectedDecision.missingInfo!.linkedExperimentId!)
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-surface hover:bg-surface-hover border border-border rounded-lg font-label text-[14px] font-semibold text-primary-interaction whitespace-nowrap"
+              >
+                <FlaskConical className="w-4 h-4" aria-hidden="true" />
+                <span>Open {selectedDecision.missingInfo.linkedExperimentId}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() =>
-                navigateToExperiment(selectedDecision.missingInfo!.linkedExperimentId!)
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface hover:bg-surface-hover border border-border rounded-lg font-label text-[12px] font-semibold text-primary-interaction shrink-0 whitespace-nowrap"
+              onClick={() => {
+                setLeftTab('review');
+                setMobilePane('review');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[14px] font-medium whitespace-nowrap"
             >
-              <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Open {selectedDecision.missingInfo.linkedExperimentId}</span>
+              <span>Founder judgment &amp; queue</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
-          )}
+          </div>
         </div>
       )}
     </div>
@@ -776,12 +794,12 @@ export const DecisionWorkspaceView: React.FC = () => {
     <div className="flex flex-col gap-5">
       <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-warning shrink-0" aria-hidden="true" />
-          <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+          <ShieldAlert className="w-5 h-5 text-warning shrink-0" aria-hidden="true" />
+          <h3 className="font-headline text-[18px] font-semibold text-text-primary">
             Consequences of proceeding now
           </h3>
         </div>
-        <p className="font-body text-[13px] text-text-secondary max-w-prose">
+        <p className="font-body text-[15px] leading-[1.6] text-text-secondary max-w-prose">
           This commitment covers {formatINR(selectedDecision.budget)} over {selectedDecision.timeline}.
           {' '}{passCount} of {selectedDecision.acceptanceCriteria.length} criteria pass.
           {' '}Decision status: {selectedDecision.status}.
@@ -789,17 +807,17 @@ export const DecisionWorkspaceView: React.FC = () => {
       </div>
 
       {selectedDecision.judgmentRecord && (
-        <div className="bg-primary-container/55 border border-primary/20 rounded-xl p-4 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-label text-[13px] font-semibold text-on-primary-container">
+        <div className="bg-primary-container/55 border border-primary/20 rounded-xl p-4 flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-label text-[15px] font-semibold text-on-primary-container">
               Last recorded judgment: {selectedDecision.judgmentRecord.action}
             </span>
-            <span className="font-mono text-[11px] text-text-secondary tabular-nums">
+            <span className="font-mono text-[12px] text-text-secondary tabular-nums">
               {selectedDecision.judgmentRecord.timestamp}
             </span>
           </div>
           {selectedDecision.judgmentRecord.reason && (
-            <p className="text-[13px] text-text-primary">
+            <p className="text-[15px] text-text-primary">
               Reason: {selectedDecision.judgmentRecord.reason}
             </p>
           )}
@@ -809,25 +827,31 @@ export const DecisionWorkspaceView: React.FC = () => {
       <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+            <h3 className="font-headline text-[18px] font-semibold text-text-primary">
               Version-bound founder judgment
             </h3>
-            <p className="font-body text-[12px] text-text-secondary mt-0.5">
+            <p className="font-body text-[15px] text-text-secondary mt-0.5">
               No option is preselected. Overriding a failed gate binds to the current evidence hash.
             </p>
           </div>
-          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-surface-secondary border border-border text-text-secondary">
+          <span className="font-mono text-[12px] px-2.5 py-1 rounded bg-surface-secondary border border-border text-text-secondary">
             Version: {selectedDecision.versionHash ? selectedDecision.versionHash.slice(0, 12) : 'live'}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button"
-            className="px-3.5 py-1.5 border border-border rounded-lg text-[12px] disabled:opacity-50"
-            disabled={!selectedDecision.versionHash || !selectedDecision.acceptanceCriteria.length ||
-              selectedDecision.acceptanceCriteria.some(c => c.status !== 'PASS') ||
-              selectedDecision.evidence.some(e => e.status === 'DISPUTED') || selectedDecision.status === 'APPROVED'}
-            onClick={() => applyFounderJudgment(selectedDecision.id, 'approve')}>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            className="px-4 py-2 border border-border rounded-lg text-[14px] font-medium bg-surface hover:bg-surface-hover text-text-primary disabled:opacity-50"
+            disabled={
+              !selectedDecision.versionHash ||
+              !selectedDecision.acceptanceCriteria.length ||
+              selectedDecision.acceptanceCriteria.some((c) => c.status !== 'PASS') ||
+              selectedDecision.evidence.some((e) => e.status === 'DISPUTED') ||
+              selectedDecision.status === 'APPROVED'
+            }
+            onClick={() => applyFounderJudgment(selectedDecision.id, 'approve')}
+          >
             Approve decision
           </button>
           <button
@@ -837,7 +861,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               setShowReviseBox(false);
               applyFounderJudgment(selectedDecision.id, 'defer');
             }}
-            className="px-3.5 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium"
+            className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium"
           >
             Defer until revalidated
           </button>
@@ -847,7 +871,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               setShowOverrideBox(false);
               setShowReviseBox((v) => !v);
             }}
-            className="px-3.5 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium"
+            className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium"
           >
             Revise commitment
           </button>
@@ -858,7 +882,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               setShowReviseBox(false);
               applyFounderJudgment(selectedDecision.id, 'reject');
             }}
-            className="px-3.5 py-1.5 bg-critical hover:bg-on-critical-container text-on-critical rounded-lg font-label text-[12px] font-medium"
+            className="px-4 py-2 bg-critical hover:bg-on-critical-container text-on-critical rounded-lg font-label text-[14px] font-medium"
           >
             Reject commitment
           </button>
@@ -868,19 +892,19 @@ export const DecisionWorkspaceView: React.FC = () => {
               setShowReviseBox(false);
               setShowOverrideBox((v) => !v);
             }}
-            className="px-3.5 py-1.5 bg-warning-container text-on-warning-container border border-warning/30 rounded-lg font-label text-[12px] font-medium"
+            className="px-4 py-2 bg-warning-container text-on-warning-container border border-warning/30 rounded-lg font-label text-[14px] font-medium"
           >
             Override gate with reason
           </button>
         </div>
 
         {showReviseBox && (
-          <div className="pt-3 border-t border-border flex flex-col gap-3">
+          <div className="pt-3.5 border-t border-border flex flex-col gap-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label
                   htmlFor="revise-budget"
-                  className="block font-label text-[12px] font-medium text-text-primary mb-1"
+                  className="block font-label text-[14px] font-medium text-text-primary mb-1"
                 >
                   Revised investment
                 </label>
@@ -890,13 +914,13 @@ export const DecisionWorkspaceView: React.FC = () => {
                   value={reviseBudget}
                   onChange={(e) => setReviseBudget(e.target.value)}
                   placeholder={formatINR(selectedDecision.budget)}
-                  className="w-full rounded-md border border-border px-3 py-1.5 font-mono text-[13px]"
+                  className="w-full rounded-lg border border-border px-3 py-2 font-mono text-[15px]"
                 />
               </div>
               <div>
                 <label
                   htmlFor="revise-timeline"
-                  className="block font-label text-[12px] font-medium text-text-primary mb-1"
+                  className="block font-label text-[14px] font-medium text-text-primary mb-1"
                 >
                   Revised timeline
                 </label>
@@ -906,7 +930,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                   value={reviseTimeline}
                   onChange={(e) => setReviseTimeline(e.target.value)}
                   placeholder={selectedDecision.timeline}
-                  className="w-full rounded-md border border-border px-3 py-1.5 font-mono text-[13px]"
+                  className="w-full rounded-lg border border-border px-3 py-2 font-mono text-[15px]"
                 />
               </div>
             </div>
@@ -914,7 +938,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmRevise}
-                className="px-4 py-1.5 bg-primary-interaction text-on-primary-interaction rounded-lg font-label text-[12px] font-medium"
+                className="px-4 py-2 bg-primary-interaction text-on-primary-interaction rounded-lg font-label text-[14px] font-medium"
               >
                 Save revision
               </button>
@@ -923,10 +947,10 @@ export const DecisionWorkspaceView: React.FC = () => {
         )}
 
         {showOverrideBox && (
-          <div className="pt-3 border-t border-border flex flex-col gap-2">
+          <div className="pt-3.5 border-t border-border flex flex-col gap-2">
             <label
               htmlFor="override-reason"
-              className="font-label text-[12px] font-medium text-text-primary"
+              className="font-label text-[14px] font-medium text-text-primary"
             >
               Required override reason
             </label>
@@ -936,14 +960,14 @@ export const DecisionWorkspaceView: React.FC = () => {
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
               placeholder="Document why you are proceeding despite failed acceptance gate..."
-              className="w-full rounded-md border border-border px-3 py-2 text-[13px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+              className="w-full rounded-lg border border-border px-3 py-2 text-[15px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
             />
             <div className="flex justify-end">
               <button
                 type="button"
                 onClick={handleConfirmOverride}
                 disabled={!overrideReason.trim()}
-                className="px-4 py-1.5 bg-primary-interaction disabled:opacity-50 text-on-primary-interaction rounded-lg font-label text-[12px] font-medium"
+                className="px-4 py-2 bg-primary-interaction disabled:opacity-50 text-on-primary-interaction rounded-lg font-label text-[14px] font-medium"
               >
                 Confirm override
               </button>
@@ -953,13 +977,13 @@ export const DecisionWorkspaceView: React.FC = () => {
       </div>
 
       {/* RedAgent Adversarial Falsification & Non-Destructive What-If Preview */}
-      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+            <h3 className="font-headline text-[18px] font-semibold text-text-primary">
               Adversarial falsification &amp; pre-commitment simulation
             </h3>
-            <p className="font-body text-[12px] text-text-secondary">
+            <p className="font-body text-[15px] text-text-secondary mt-0.5">
               Stress-test single-point-of-failure evidence and simulate blast radius safely.
             </p>
           </div>
@@ -968,7 +992,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               type="button"
               onClick={handleSimulateImpact}
               disabled={whatIfLoading || selectedDecision.evidence.length === 0}
-              className="px-3 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12px] font-medium disabled:opacity-50"
+              className="px-3.5 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium disabled:opacity-50"
             >
               {whatIfLoading ? 'Simulating...' : 'Simulate what-if loss'}
             </button>
@@ -976,7 +1000,7 @@ export const DecisionWorkspaceView: React.FC = () => {
               type="button"
               onClick={handleRunFalsification}
               disabled={falsificationLoading}
-              className="px-3 py-1.5 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[12px] font-medium disabled:opacity-50"
+              className="px-3.5 py-2 bg-primary-interaction hover:bg-primary text-on-primary-interaction rounded-lg font-label text-[14px] font-medium disabled:opacity-50"
             >
               {falsificationLoading ? 'Auditing...' : 'Run falsification audit'}
             </button>
@@ -984,11 +1008,11 @@ export const DecisionWorkspaceView: React.FC = () => {
         </div>
 
         {whatIfResult && (
-          <div className="p-3 rounded-lg bg-surface-secondary/60 border border-border text-[12px] flex flex-col gap-1">
-            <span className="font-mono font-semibold text-text-primary">
+          <div className="p-3.5 rounded-lg bg-surface-secondary/60 border border-border text-[14px] flex flex-col gap-1">
+            <span className="font-mono text-[13px] font-semibold text-text-primary">
               Non-destructive simulation (persisted state mutated: {String(whatIfResult.persistedStateMutated)})
             </span>
-            <span className="font-mono text-text-secondary tabular-nums">
+            <span className="font-mono text-[12px] text-text-secondary tabular-nums">
               Additional capital at risk: {formatINR(whatIfResult.deltaBudgetAtRisk)} · Affected:{' '}
               {whatIfResult.simulatedAffectedDecisions.join(', ') || 'None'} · Unaffected:{' '}
               {whatIfResult.preservedUnaffectedDecisions.join(', ') || 'None'}
@@ -997,7 +1021,7 @@ export const DecisionWorkspaceView: React.FC = () => {
         )}
 
         {falsificationReport && falsificationReport.decisionId === selectedDecision.id && (
-          <div className="pt-3 border-t border-border flex flex-col gap-2">
+          <div className="pt-3.5 border-t border-border flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-4 font-mono text-[12px] text-text-secondary">
               <span>Exposed capital: {formatINR(falsificationReport.totalExposedBudget)}</span>
               <span>
@@ -1008,17 +1032,19 @@ export const DecisionWorkspaceView: React.FC = () => {
             {(falsificationReport.adversarialTests ?? []).slice(0, 3).map((t) => (
               <div
                 key={t.assumptionId}
-                className="p-3 rounded-lg bg-surface-secondary/50 border border-border text-[12px]"
+                className="p-3.5 rounded-lg bg-surface-secondary/50 border border-border"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-semibold text-text-primary">
+                  <span className="font-mono text-[12px] font-semibold text-text-primary">
                     {t.assumptionId} · {t.assumptionTitle}
                   </span>
-                  <span className="font-mono text-[10px] font-semibold text-critical">
+                  <span className="font-mono text-[12px] font-semibold text-critical">
                     {t.currentStatus}
                   </span>
                 </div>
-                <p className="font-body text-text-secondary mt-1">{t.adversarialProbeQuestion}</p>
+                <p className="font-body text-[15px] text-text-secondary mt-1.5">
+                  {t.adversarialProbeQuestion}
+                </p>
               </div>
             ))}
           </div>
@@ -1026,22 +1052,22 @@ export const DecisionWorkspaceView: React.FC = () => {
       </div>
 
       {/* DocSync Human Disagreement Queue */}
-      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3">
+      <div className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-3.5">
         <div>
-          <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+          <h3 className="font-headline text-[18px] font-semibold text-text-primary">
             Human disagreement queue ({disagreements.length})
           </h3>
-          <p className="font-body text-[12px] text-text-secondary">
+          <p className="font-body text-[15px] text-text-secondary mt-0.5">
             Contested, disputed, or withdrawn evidence prioritized by severity and capital at risk.
           </p>
         </div>
 
         {disagreements.length === 0 ? (
-          <p className="font-body text-[12px] text-text-secondary">
+          <p className="font-body text-[15px] text-text-secondary">
             No contested evidence awaiting founder adjudication.
           </p>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-3">
             {disagreements.slice(0, 4).map((item) => {
               const key = `${item.decisionId}:${item.evidenceId}`;
               const reasonVal = disagreementReason[key] || '';
@@ -1049,17 +1075,17 @@ export const DecisionWorkspaceView: React.FC = () => {
               return (
                 <div
                   key={key}
-                  className="p-3 rounded-lg bg-surface-secondary/45 border border-border flex flex-col gap-2"
+                  className="p-3.5 rounded-lg bg-surface-secondary/45 border border-border flex flex-col gap-2.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[12px] font-semibold text-text-primary">
                       {item.decisionId} · {item.evidenceId} ({item.evidenceStatus})
                     </span>
-                    <span className="font-mono text-[11px] text-critical tabular-nums">
+                    <span className="font-mono text-[12px] font-semibold text-critical tabular-nums">
                       {item.severity} · {formatINR(item.decisionBudget ?? 0)} at risk
                     </span>
                   </div>
-                  <p className="font-body text-[12px] text-text-secondary">
+                  <p className="font-body text-[15px] text-text-secondary">
                     {item.disagreementReason}
                   </p>
                   <input
@@ -1069,9 +1095,9 @@ export const DecisionWorkspaceView: React.FC = () => {
                       setDisagreementReason((prev) => ({ ...prev, [key]: e.target.value }))
                     }
                     placeholder="Required adjudication reason..."
-                    className="w-full rounded-md border border-border px-2.5 py-1.5 text-[12px] text-text-primary bg-surface"
+                    className="w-full rounded-lg border border-border px-3 py-2 text-[15px] text-text-primary bg-surface"
                   />
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       disabled={busy || !reasonVal.trim()}
@@ -1083,7 +1109,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                           'CONFIRM_SUPPORTING'
                         )
                       }
-                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-success disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg border border-border bg-surface text-[14px] font-label font-medium text-success disabled:opacity-50"
                     >
                       Confirm supporting
                     </button>
@@ -1098,7 +1124,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                           'CONFIRM_CONTRADICTORY'
                         )
                       }
-                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-critical disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg border border-border bg-surface text-[14px] font-label font-medium text-critical disabled:opacity-50"
                     >
                       Confirm contradictory
                     </button>
@@ -1113,7 +1139,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                           'KEEP_AMBIGUOUS'
                         )
                       }
-                      className="px-2.5 py-1 rounded border border-border bg-surface text-[11px] font-label font-medium text-text-secondary disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg border border-border bg-surface text-[14px] font-label font-medium text-text-secondary disabled:opacity-50"
                     >
                       Keep ambiguous
                     </button>
@@ -1132,10 +1158,10 @@ export const DecisionWorkspaceView: React.FC = () => {
       {/* Left Commitment Master Selector */}
       <section
         aria-label="Decision list"
-        className="w-full lg:w-60 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-3.5 flex flex-col gap-2"
+        className="w-full lg:w-64 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-4 flex flex-col gap-2.5"
       >
         <div className="flex items-center justify-between px-1 pb-1">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
+          <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
             Commitments ({decisions.length})
           </span>
         </div>
@@ -1148,22 +1174,22 @@ export const DecisionWorkspaceView: React.FC = () => {
               type="button"
               aria-current={isSelected ? 'true' : undefined}
               onClick={() => setSelectedDecisionId(dec.id)}
-              className={`w-full text-left block rounded-lg p-3 transition-colors duration-150 ${
+              className={`w-full text-left block rounded-lg p-3.5 transition-colors duration-150 ${
                 isSelected
                   ? 'bg-primary-container/55 border border-primary/30'
                   : 'bg-surface hover:bg-surface-hover border border-border'
               }`}
             >
-              <div className="flex items-center justify-between gap-1 mb-1">
+              <div className="flex items-center justify-between gap-1.5 mb-1.5">
                 <span
-                  className={`font-mono text-[11px] font-medium ${
+                  className={`font-mono text-[12px] font-semibold ${
                     isSelected ? 'text-primary' : 'text-text-secondary'
                   }`}
                 >
                   {dec.id}
                 </span>
                 <span
-                  className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                  className={`px-2 py-0.5 rounded font-mono text-[12px] font-semibold ${
                     dec.status === 'REVALIDATION' || dec.status === 'REJECTED'
                       ? 'bg-critical-container text-on-critical-container'
                       : dec.status === 'NEEDS REVIEW' || dec.status === 'OVERRIDDEN'
@@ -1176,10 +1202,10 @@ export const DecisionWorkspaceView: React.FC = () => {
                   {dec.status}
                 </span>
               </div>
-              <h2 className="font-title text-[13px] font-semibold text-text-primary text-balance">
+              <h2 className="font-title text-[15px] font-semibold text-text-primary text-balance leading-snug">
                 {dec.shortTitle}
               </h2>
-              <p className="font-mono text-[11px] text-text-secondary mt-1 tabular-nums">
+              <p className="font-mono text-[12px] text-text-secondary mt-1.5 tabular-nums">
                 {formatINR(dec.budget)} · {dec.timeline}
               </p>
             </button>
@@ -1187,12 +1213,31 @@ export const DecisionWorkspaceView: React.FC = () => {
         })}
       </section>
 
-      {/* Dovetail-Inspired Split-Pane Investigation Workspace */}
-      <main className="flex-1 min-w-0 p-4 lg:p-6 max-w-[1380px] flex flex-col gap-5">
+      {/* Split-Pane Investigation Workspace */}
+      <main className="flex-1 min-w-0 p-4 lg:p-6 max-w-[1400px] flex flex-col gap-5">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="font-headline text-[28px] lg:text-[31px] leading-[1.18] tracking-[-0.025em] font-bold text-text-primary">
+              Decision Workspace
+            </h1>
+            <p className="font-body text-[15px] text-text-secondary mt-1">
+              Inspect AI-extracted assumptions, deterministic gates, source provenance, and version-bound founder judgment.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveScreen('monitor')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border bg-surface hover:bg-surface-hover font-label text-[14px] font-semibold text-text-primary shrink-0 self-start sm:self-auto"
+          >
+            <GitFork className="w-4 h-4 text-primary" aria-hidden="true" />
+            <span>Trace in Monitor</span>
+          </button>
+        </header>
+
         {(apiError || actionError) && (
           <div
             role="alert"
-            className="p-3 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[13px]"
+            className="p-3.5 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[15px]"
           >
             {actionError || apiError}
           </div>
@@ -1200,62 +1245,51 @@ export const DecisionWorkspaceView: React.FC = () => {
 
         {/* Decision Dossier Header */}
         <section className="bg-surface border border-border rounded-xl p-5 flex flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
-                <span className="font-mono text-[11px] font-semibold text-text-secondary">
-                  {selectedDecision.id}
-                </span>
-                <DecisionStatusBadge status={selectedDecision.status} />
-                <span className="font-mono text-[11px] text-text-muted tabular-nums">
-                  {formatINR(selectedDecision.budget)} · {selectedDecision.timeline} · Updated{' '}
-                  {selectedDecision.lastUpdated}
-                </span>
-              </div>
-              <h2 className="font-headline text-[20px] lg:text-[23px] leading-[1.25] tracking-[-0.02em] font-semibold text-text-primary text-balance">
-                {selectedDecision.fullTitle}
-              </h2>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5 mb-2">
+              <span className="font-mono text-[12px] font-semibold text-text-secondary">
+                {selectedDecision.id}
+              </span>
+              <DecisionStatusBadge status={selectedDecision.status} />
+              <span className="font-mono text-[12px] text-text-muted tabular-nums">
+                {formatINR(selectedDecision.budget)} · {selectedDecision.timeline} · Updated{' '}
+                {selectedDecision.lastUpdated}
+              </span>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveScreen('monitor')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-hover font-label text-[12px] font-semibold text-text-primary shrink-0"
-            >
-              <GitFork className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-              <span>Trace in Monitor</span>
-            </button>
+            <h2 className="font-headline text-[20px] lg:text-[22px] leading-[1.25] tracking-[-0.02em] font-semibold text-text-primary text-balance">
+              {selectedDecision.fullTitle}
+            </h2>
           </div>
 
-          <div className="pt-3 border-t border-border">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-text-secondary uppercase">
-                <Sparkles className="w-3 h-3 text-primary" aria-hidden="true" />
+          <div className="pt-3.5 border-t border-border">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold tracking-[0.04em] text-text-secondary uppercase">
+                <Sparkles className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                 Decomposition trace
               </span>
-              <span className="font-mono text-[11px] text-text-secondary tabular-nums">
+              <span className="font-mono text-[12px] text-text-secondary tabular-nums">
                 {Math.round((passCount / totalCriteria) * 100)}% verified
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {decompositionStages.map((stage) => (
                 <div
                   key={`${selectedDecision.id}-${stage.step}`}
-                  className={`rounded-lg border border-border border-t-2 bg-surface-secondary/35 px-3.5 py-2 flex items-center justify-between gap-2 ${stage.accent}`}
+                  className={`rounded-lg border border-border border-t-2 bg-surface-secondary/35 px-3.5 py-2.5 flex items-center justify-between gap-2 ${stage.accent}`}
                 >
                   <div className="min-w-0">
-                    <span className={`block font-mono text-[10px] font-semibold ${stage.badge}`}>
+                    <span className={`block font-mono text-[12px] font-semibold ${stage.badge}`}>
                       {stage.step} · {stage.label.toUpperCase()}
                     </span>
-                    <span className="block font-label text-[12px] font-medium text-text-primary truncate mt-0.5">
+                    <span className="block font-label text-[14px] font-medium text-text-primary truncate mt-0.5">
                       {stage.detail}
                     </span>
                   </div>
                   {stage.done ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" aria-hidden="true" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-success" aria-hidden="true" />
                   ) : (
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                    <ArrowRight className="w-4 h-4 shrink-0 text-text-muted" aria-hidden="true" />
                   )}
                 </div>
               ))}
@@ -1285,7 +1319,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setMobilePane(tab.id)}
-                    className={`pb-2 font-label text-[13px] font-medium border-b-2 transition-colors whitespace-nowrap ${
+                    className={`pb-2.5 font-label text-[14px] font-medium border-b-2 transition-colors whitespace-nowrap ${
                       active
                         ? 'border-primary-interaction text-text-primary'
                         : 'border-transparent text-text-secondary hover:text-text-primary'
@@ -1324,7 +1358,7 @@ export const DecisionWorkspaceView: React.FC = () => {
                       role="tab"
                       aria-selected={isSelected}
                       onClick={() => setLeftTab(tab.id)}
-                      className={`relative pb-2.5 font-label text-[13px] font-medium transition-colors whitespace-nowrap ${
+                      className={`relative pb-2.5 font-label text-[15px] font-medium transition-colors whitespace-nowrap ${
                         isSelected
                           ? 'text-text-primary'
                           : 'text-text-secondary hover:text-text-primary'

@@ -241,7 +241,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to decision, criterion, evidence, experiment, or action..."
             aria-label="Search commands and workspace items"
-            className="flex-1 bg-transparent text-[14px] text-text-primary placeholder:text-text-muted focus:outline-none"
+            className="flex-1 bg-transparent text-[15px] text-text-primary placeholder:text-text-muted focus:outline-none"
           />
           <button
             type="button"
@@ -267,27 +267,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={item.onSelect}
-                  className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors ${
+                  className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors ${
                     isActive ? 'bg-primary-container/60' : 'hover:bg-surface-hover'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="shrink-0">{item.icon}</span>
                     <div className="min-w-0">
-                      <span className="block font-label text-[13px] font-semibold text-text-primary truncate">
+                      <span className="block font-label text-[15px] font-semibold text-text-primary truncate">
                         {item.title}
                       </span>
-                      <span className="block font-body text-[12px] text-text-secondary truncate">
+                      <span className="block font-body text-[14px] text-text-secondary truncate">
                         {item.subtitle}
                       </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-[10px] text-text-muted uppercase">
+                    <span className="font-mono text-[12px] text-text-muted uppercase">
                       {item.group}
                     </span>
                     {item.tag && (
-                      <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-surface-secondary border border-border text-text-secondary">
+                      <span className="font-mono text-[12px] font-semibold px-2 py-0.5 rounded bg-surface-secondary border border-border text-text-secondary">
                         {item.tag}
                       </span>
                     )}
@@ -298,7 +298,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
           )}
         </div>
 
-        <div className="px-4 py-2 bg-surface-secondary/70 border-t border-border flex items-center justify-between text-[11px] font-mono text-text-muted">
+        <div className="px-4 py-2.5 bg-surface-secondary/70 border-t border-border flex items-center justify-between text-[12px] font-mono text-text-muted">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
           <span>⌘K / Ctrl+K</span>
         </div>

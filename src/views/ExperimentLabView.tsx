@@ -278,10 +278,10 @@ export const ExperimentLabView: React.FC = () => {
       {/* Left Rail: Study Inventory + Quick Draft Trigger */}
       <section
         aria-label="Validation studies"
-        className="w-full lg:w-76 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-3.5 flex flex-col gap-2.5"
+        className="w-full lg:w-80 shrink-0 bg-surface border-b lg:border-b-0 lg:border-r border-border p-4 flex flex-col gap-3"
       >
         <div className="flex items-center justify-between gap-2 px-1">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
+          <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.04em] text-text-secondary">
             Studies ({experiments.length})
           </span>
           <button
@@ -290,14 +290,14 @@ export const ExperimentLabView: React.FC = () => {
               setIsDraftOpen((v) => !v);
               setDraftError(null);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-border bg-surface hover:bg-surface-secondary text-text-primary font-label text-[11.5px] font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-secondary text-text-primary font-label text-[14px] font-medium transition-colors"
           >
-            <Plus className="w-3.5 h-3.5 text-primary-interaction" aria-hidden="true" />
+            <Plus className="w-4 h-4 text-primary-interaction" aria-hidden="true" />
             <span>Draft revalidation</span>
           </button>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           {experiments.map((exp) => {
             const isSelected = selectedExp?.id === exp.id;
             return (
@@ -309,15 +309,15 @@ export const ExperimentLabView: React.FC = () => {
                   setSelectedExperimentId(exp.id);
                   setLaunchError(null);
                 }}
-                className={`w-full text-left block rounded-lg p-3 transition-colors duration-150 ${
+                className={`w-full text-left block rounded-lg p-3.5 transition-colors duration-150 ${
                   isSelected
                     ? 'bg-primary-container/50 border border-primary/35 shadow-2xs'
                     : 'bg-surface hover:bg-surface-hover border border-border'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span
-                    className={`font-mono text-[11px] font-semibold ${
+                    className={`font-mono text-[12px] font-semibold ${
                       isSelected ? 'text-primary' : 'text-text-secondary'
                     }`}
                   >
@@ -325,10 +325,10 @@ export const ExperimentLabView: React.FC = () => {
                   </span>
                   <ExperimentStatusBadge status={exp.status} />
                 </div>
-                <h2 className="font-title text-[13.5px] font-semibold text-text-primary leading-snug">
+                <h2 className="font-title text-[15px] font-semibold text-text-primary leading-snug">
                   {exp.title}
                 </h2>
-                <div className="flex items-center justify-between gap-2 mt-1.5 font-mono text-[11px] text-text-secondary tabular-nums">
+                <div className="flex items-center justify-between gap-2 mt-2 font-mono text-[12px] text-text-secondary tabular-nums">
                   <span>
                     {exp.linkedDecisionId} · {exp.linkedCriterionId}
                   </span>
@@ -344,6 +344,15 @@ export const ExperimentLabView: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 p-4 lg:p-6 max-w-5xl flex flex-col gap-5">
+        <header>
+          <h1 className="font-headline text-[28px] lg:text-[31px] leading-[1.18] tracking-[-0.025em] font-bold text-text-primary">
+            Experiment Lab
+          </h1>
+          <p className="font-body text-[15px] text-text-secondary mt-1">
+            Close failing evidence gaps with founder-approved adaptive interviews and verifiable participant provenance.
+          </p>
+        </header>
+
         {/* Inline Draft Revalidation Form */}
         {isDraftOpen && (
           <form
@@ -352,32 +361,32 @@ export const ExperimentLabView: React.FC = () => {
           >
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.05em] text-primary">
+                <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.05em] text-primary">
                   Targeted Revalidation Builder
                 </span>
-                <h2 className="font-headline text-[16px] font-semibold text-text-primary">
+                <h2 className="font-headline text-[19px] font-semibold text-text-primary mt-0.5">
                   Draft validation study
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDraftOpen(false)}
-                className="px-2.5 py-1 text-[12px] font-medium text-text-secondary hover:text-text-primary rounded-md border border-border"
+                className="px-3 py-1.5 text-[14px] font-medium text-text-secondary hover:text-text-primary rounded-lg border border-border"
               >
                 Cancel
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <label htmlFor="draft-decision" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+                <label htmlFor="draft-decision" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                   Linked decision
                 </label>
                 <select
                   id="draft-decision"
                   value={draftDecisionId}
                   onChange={(e) => setDraftDecisionId(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-text-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] text-text-primary"
                 >
                   {decisions.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -388,14 +397,14 @@ export const ExperimentLabView: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="draft-criterion" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+                <label htmlFor="draft-criterion" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                   Target acceptance criterion
                 </label>
                 <select
                   id="draft-criterion"
                   value={draftCriterionId}
                   onChange={(e) => setDraftCriterionId(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-text-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] text-text-primary"
                 >
                   {(selectedDecisionForDraft?.acceptanceCriteria ?? []).map((c) => (
                     <option key={c.id} value={c.id}>
@@ -406,7 +415,7 @@ export const ExperimentLabView: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="draft-target" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+                <label htmlFor="draft-target" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                   Response target
                 </label>
                 <input
@@ -416,14 +425,14 @@ export const ExperimentLabView: React.FC = () => {
                   max={25}
                   value={draftTarget}
                   onChange={(e) => setDraftTarget(Number(e.target.value))}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-mono tabular-nums text-text-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] font-mono tabular-nums text-text-primary"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label htmlFor="draft-title" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+                <label htmlFor="draft-title" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                   Study title
                 </label>
                 <input
@@ -433,11 +442,11 @@ export const ExperimentLabView: React.FC = () => {
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   placeholder="e.g., Operator workflow revalidation study"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-text-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] text-text-primary"
                 />
               </div>
               <div>
-                <label htmlFor="draft-criteria" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+                <label htmlFor="draft-criteria" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                   Deterministic pass threshold
                 </label>
                 <input
@@ -447,13 +456,13 @@ export const ExperimentLabView: React.FC = () => {
                   value={draftSuccessCriteria}
                   onChange={(e) => setDraftSuccessCriteria(e.target.value)}
                   placeholder="e.g., At least 3 verified participants commit with SHA-256 provenance"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-text-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] text-text-primary"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="draft-desc" className="block font-label text-[12px] font-medium text-text-secondary mb-1">
+              <label htmlFor="draft-desc" className="block font-label text-[14px] font-medium text-text-secondary mb-1.5">
                 Hypothesis &amp; study scope
               </label>
               <textarea
@@ -463,12 +472,12 @@ export const ExperimentLabView: React.FC = () => {
                 value={draftDescription}
                 onChange={(e) => setDraftDescription(e.target.value)}
                 placeholder="Describe what evidence gap this study closes before capital is committed."
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[13px] text-text-primary"
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[15px] text-text-primary"
               />
             </div>
 
             {draftError && (
-              <div role="alert" className="p-2.5 rounded-lg bg-critical-container text-on-critical-container text-[12px]">
+              <div role="alert" className="p-3 rounded-lg bg-critical-container text-on-critical-container text-[14px]">
                 {draftError}
               </div>
             )}
@@ -477,9 +486,9 @@ export const ExperimentLabView: React.FC = () => {
               <button
                 type="submit"
                 disabled={draftSubmitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[14px] font-medium"
               >
-                {draftSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                {draftSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>Create awaiting-approval study</span>
               </button>
             </div>
@@ -489,41 +498,41 @@ export const ExperimentLabView: React.FC = () => {
         {!selectedExp ? (
           <section className="bg-surface border border-border rounded-xl p-8 text-center">
             <FlaskConical className="w-6 h-6 text-text-muted mx-auto mb-2" aria-hidden="true" />
-            <h2 className="font-headline text-[16px] font-semibold text-text-primary">
+            <h2 className="font-headline text-[19px] font-semibold text-text-primary">
               No validation studies drafted yet
             </h2>
-            <p className="font-body text-[13px] text-text-secondary mt-1">
+            <p className="font-body text-[15px] text-text-secondary mt-1.5">
               Draft a targeted validation study to test an open or failing decision criterion.
             </p>
           </section>
         ) : (
           <>
-            {/* Strella-Inspired Study Overview Header + Dual Progress Rails */}
+            {/* Study Overview Header + Dual Progress Rails */}
             <section className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-4">
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="font-mono text-[12px] font-semibold text-primary">
                       {selectedExp.id}
                     </span>
                     <ExperimentStatusBadge status={selectedExp.status} />
-                    <span className="font-mono text-[11px] text-text-secondary">
+                    <span className="font-mono text-[12px] text-text-secondary">
                       · Linked to {selectedExp.linkedDecisionId} ({selectedExp.linkedCriterionId})
                     </span>
                   </div>
-                  <h1 className="font-headline text-[22px] lg:text-[24px] leading-[1.2] tracking-[-0.02em] font-semibold text-text-primary text-balance">
+                  <h2 className="font-headline text-[20px] lg:text-[22px] leading-[1.24] tracking-[-0.02em] font-semibold text-text-primary text-balance">
                     {selectedExp.title}
-                  </h1>
-                  <p className="font-body text-[13.5px] text-text-secondary mt-1.5 leading-relaxed">
+                  </h2>
+                  <p className="font-body text-[15px] text-text-secondary mt-1.5 leading-relaxed">
                     {selectedExp.description}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <div className="flex items-center gap-2.5 flex-wrap shrink-0">
                   <button
                     type="button"
                     onClick={() => navigateToDecision(selectedExp.linkedDecisionId)}
-                    className="px-3 py-1.5 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[12.5px] font-medium transition-colors"
+                    className="px-3.5 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium transition-colors"
                   >
                     Inspect {selectedExp.linkedDecisionId}
                   </button>
@@ -531,30 +540,30 @@ export const ExperimentLabView: React.FC = () => {
                     type="button"
                     disabled={!isApprovedOrRunning || !selectedExp.shareUrl}
                     onClick={() => navigateToInterview(selectedExp.shareUrl)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-interaction hover:bg-primary disabled:opacity-50 disabled:cursor-not-allowed text-on-primary-interaction rounded-lg font-label text-[12.5px] font-medium transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-50 disabled:cursor-not-allowed text-on-primary-interaction rounded-lg font-label text-[14px] font-medium transition-colors whitespace-nowrap"
                   >
                     <span>
                       {isApprovedOrRunning && selectedExp.shareUrl ? 'Open live interview' : 'Approval required'}
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
               {/* Dual Quantitative Progress Bars (Criterion Readiness + Participant Completions) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-border">
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 text-[14px]">
                     <span className="font-label font-medium text-text-secondary">
                       Linked gate readiness ({selectedExp.linkedCriterionId})
                     </span>
-                    <span className="font-mono font-semibold text-text-primary tabular-nums">
+                    <span className="font-mono text-[13px] font-semibold text-text-primary tabular-nums">
                       {linkedCriterion
                         ? `${linkedCriterion.currentCount} / ${linkedCriterion.requiredCount} (${linkedCriterion.status})`
                         : 'Pending'}
                     </span>
                   </div>
-                  <div className="w-full h-2 bg-surface-secondary rounded-full overflow-hidden">
+                  <div className="w-full h-2.5 bg-surface-secondary rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
                         criterionPassed ? 'bg-success' : 'bg-warning'
@@ -563,54 +572,54 @@ export const ExperimentLabView: React.FC = () => {
                     />
                   </div>
                   {linkedCriterion && (
-                    <span className="font-body text-[11.5px] text-text-muted truncate">
+                    <span className="font-body text-[14px] text-text-secondary truncate">
                       {linkedCriterion.label}
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 text-[14px]">
                     <span className="font-label font-medium text-text-secondary">
                       Participant interview target
                     </span>
-                    <span className="font-mono font-semibold text-text-primary tabular-nums">
+                    <span className="font-mono text-[13px] font-semibold text-text-primary tabular-nums">
                       {selectedExp.responsesCurrent} / {selectedExp.responsesTarget} recorded
                     </span>
                   </div>
-                  <div className="w-full h-2 bg-surface-secondary rounded-full overflow-hidden">
+                  <div className="w-full h-2.5 bg-surface-secondary rounded-full overflow-hidden">
                     <div
                       className="h-full bg-primary-interaction rounded-full transition-all duration-300"
                       style={{ width: `${responseProgressPct}%` }}
                     />
                   </div>
-                  <span className="font-body text-[11.5px] text-text-muted">
+                  <span className="font-mono text-[12px] text-text-secondary">
                     {selectedExp.method} · Cap {selectedExp.budgetCap} · Horizon {selectedExp.duration}
                   </span>
                 </div>
               </div>
             </section>
 
-            {/* Signature Hook 03: Living Evidence Pipeline */}
+            {/* Living Evidence Pipeline */}
             <section
               aria-label="Living evidence pipeline"
               className="bg-surface border border-border rounded-xl p-5 shadow-2xs"
             >
-              <div className="flex items-center justify-between gap-2 mb-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                  <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-text-secondary uppercase">
+                  <span className="font-mono text-[12px] font-semibold tracking-[0.05em] text-text-secondary uppercase">
                     Living Evidence Pipeline
                   </span>
-                  <h2 className="font-headline text-[15px] font-semibold text-text-primary">
+                  <h2 className="font-headline text-[19px] font-semibold text-text-primary mt-0.5">
                     {selectedExp.id} End-to-End Verification Rail
                   </h2>
                 </div>
-                <span className="font-mono text-[11px] text-text-muted">
+                <span className="font-mono text-[12px] text-text-secondary">
                   Deterministic criterion feedback
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                 {pipelineStages.map((stage, idx) => (
                   <motion.div
                     key={`${selectedExp.id}-${stage.code}`}
@@ -621,20 +630,20 @@ export const ExperimentLabView: React.FC = () => {
                       delay: idx * 0.04,
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className={`p-3 rounded-lg bg-surface-secondary/40 border border-border border-t-2 flex flex-col justify-between gap-1.5 ${stage.accent}`}
+                    className={`p-3.5 rounded-lg bg-surface-secondary/40 border border-border border-t-2 flex flex-col justify-between gap-2 ${stage.accent}`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className={`font-mono text-[10px] font-semibold tracking-[0.03em] ${stage.codeColor}`}>
+                      <span className={`font-mono text-[12px] font-semibold tracking-[0.03em] ${stage.codeColor}`}>
                         {stage.code}
                       </span>
                       {stage.active && (
-                        <CheckCircle2 className={`w-3 h-3 shrink-0 ${stage.codeColor}`} aria-hidden="true" />
+                        <CheckCircle2 className={`w-4 h-4 shrink-0 ${stage.codeColor}`} aria-hidden="true" />
                       )}
                     </div>
-                    <span className="font-mono text-[12px] font-semibold text-text-primary tabular-nums">
+                    <span className="font-mono text-[14px] font-semibold text-text-primary tabular-nums">
                       {stage.value}
                     </span>
-                    <span className="font-body text-[11px] text-text-secondary truncate">
+                    <span className="font-body text-[12px] text-text-secondary truncate">
                       {stage.sub}
                     </span>
                   </motion.div>
@@ -646,18 +655,18 @@ export const ExperimentLabView: React.FC = () => {
             <section className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-headline text-[15px] font-semibold text-text-primary">
+                  <h3 className="font-headline text-[19px] font-semibold text-text-primary">
                     Shareable customer interview link &amp; version-bound approval
                   </h3>
-                  <p className="font-body text-[13px] text-text-secondary mt-0.5">
+                  <p className="font-body text-[15px] text-text-secondary mt-1">
                     Expiring cryptographic token activates after founder signature. External respondents see zero internal workspace data.
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 p-3 bg-surface-secondary/70 border border-border rounded-lg">
+              <div className="flex flex-wrap items-center gap-2.5 p-3.5 bg-surface-secondary/70 border border-border rounded-lg">
                 <Link className="w-4 h-4 text-text-secondary shrink-0" aria-hidden="true" />
-                <code className="flex-1 font-mono text-[12.5px] text-text-primary truncate min-w-0 select-all">
+                <code className="flex-1 font-mono text-[13px] text-text-primary truncate min-w-0 select-all">
                   {isApprovedOrRunning && selectedExp.shareUrl
                     ? selectedExp.shareUrl
                     : 'Not activated — approve & launch below to issue expiring interview token'}
@@ -666,9 +675,9 @@ export const ExperimentLabView: React.FC = () => {
                   type="button"
                   disabled={!isApprovedOrRunning || !selectedExp.shareUrl}
                   onClick={handleCopyLink}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed border border-border rounded-md text-[12px] font-medium text-text-primary shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed border border-border rounded-lg text-[14px] font-medium text-text-primary shrink-0 transition-colors"
                 >
-                  {copyState === 'copied' && <Check className="w-3.5 h-3.5 text-success" aria-hidden="true" />}
+                  {copyState === 'copied' && <Check className="w-4 h-4 text-success" aria-hidden="true" />}
                   <span>
                     {copyState === 'copied'
                       ? 'Copied'
@@ -681,16 +690,16 @@ export const ExperimentLabView: React.FC = () => {
                   type="button"
                   disabled={!isApprovedOrRunning || !selectedExp.shareUrl}
                   onClick={() => navigateToInterview(selectedExp.shareUrl)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-surface hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed border border-border rounded-md text-[12px] font-medium text-primary-interaction shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed border border-border rounded-lg text-[14px] font-medium text-primary-interaction shrink-0"
                 >
                   <span>Preview public view</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
               {copyState === 'error' && (
-                <p role="alert" className="text-[12px] text-warning font-body flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <p role="alert" className="text-[14px] text-warning font-body flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Browser blocked clipboard access — select the URL above to copy manually.</span>
                 </p>
               )}
@@ -698,14 +707,14 @@ export const ExperimentLabView: React.FC = () => {
               {launchError && (
                 <div
                   role="alert"
-                  className="p-3 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[13px]"
+                  className="p-3.5 rounded-lg bg-critical-container border border-critical/25 text-on-critical-container text-[15px]"
                 >
                   {launchError}
                 </div>
               )}
 
               <div className="pt-3.5 border-t border-border flex flex-wrap items-center justify-between gap-4">
-                <span className="font-body text-[13px] text-text-secondary">
+                <span className="font-body text-[15px] text-text-secondary">
                   {isApprovedOrRunning
                     ? `Approved by ${selectedExp.approvedBy ?? authUser?.founderName ?? 'Founder'} · Public interview token active.`
                     : 'Requires explicit version-bound founder approval before external sharing.'}
@@ -715,7 +724,7 @@ export const ExperimentLabView: React.FC = () => {
                     type="button"
                     onClick={handleLaunch}
                     disabled={launchLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[13px] font-medium transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[14px] font-medium transition-colors"
                   >
                     {launchLoading ? (
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
@@ -725,7 +734,7 @@ export const ExperimentLabView: React.FC = () => {
                     <span>{launchLoading ? 'Activating token...' : 'Approve & launch'}</span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-success-container text-on-success-container border border-success/25 rounded-lg font-label text-[12.5px] font-medium">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-2 bg-success-container text-on-success-container border border-success/25 rounded-lg font-label text-[14px] font-medium">
                     <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{selectedExp.status === 'COMPLETED' ? 'Experiment completed' : 'Experiment running'}</span>
                   </span>
@@ -733,30 +742,30 @@ export const ExperimentLabView: React.FC = () => {
               </div>
             </section>
 
-            {/* Strella-Inspired Response-Level Synthesis & Recurring Signal Audit (Strictly Grounded) */}
+            {/* Response-Level Synthesis & Recurring Signal Audit (Strictly Grounded) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <section className="lg:col-span-8 bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3.5">
+              <section className="lg:col-span-8 bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
                   <div>
-                    <h3 className="font-headline text-[15px] font-semibold text-text-primary flex items-center gap-2">
-                      <MessageSquareQuote className="w-4 h-4 text-primary" aria-hidden="true" />
+                    <h3 className="font-headline text-[19px] font-semibold text-text-primary flex items-center gap-2">
+                      <MessageSquareQuote className="w-5 h-5 text-primary" aria-hidden="true" />
                       <span>Response-level evidence &amp; recurring signals ({selectedExp.linkedCriterionId})</span>
                     </h3>
-                    <p className="font-body text-[12px] text-text-secondary mt-0.5">
+                    <p className="font-body text-[14px] text-text-secondary mt-1">
                       Derived strictly from persisted SHA-256 verified records linked to {selectedExp.linkedDecisionId}.
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+                  <div className="flex items-center gap-3 font-mono text-[12px] tabular-nums">
                     <span className="inline-flex items-center gap-1 text-success font-semibold">
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                       {recurringSignals.verified} verified
                     </span>
                     <span className="inline-flex items-center gap-1 text-critical font-semibold">
-                      <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <XCircle className="w-4 h-4" aria-hidden="true" />
                       {recurringSignals.withdrawn} withdrawn
                     </span>
                     <span className="inline-flex items-center gap-1 text-warning font-semibold">
-                      <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                       {recurringSignals.disputed} disputed
                     </span>
                   </div>
@@ -764,31 +773,31 @@ export const ExperimentLabView: React.FC = () => {
 
                 {recordedResponses.length === 0 ? (
                   <div className="p-5 rounded-lg bg-surface-secondary/50 border border-border text-center">
-                    <p className="font-body text-[13px] text-text-secondary">
+                    <p className="font-body text-[15px] text-text-secondary">
                       No recorded participant responses for {selectedExp.linkedCriterionId} yet. Approve, launch, and complete an interview to capture grounded quotes.
                     </p>
                   </div>
                 ) : (
                   <ul className="divide-y divide-border">
                     {recordedResponses.map((ev) => (
-                      <li key={ev.id} className="py-3.5 first:pt-0 last:pb-0 flex flex-col gap-2">
+                      <li key={ev.id} className="py-4 first:pt-0 last:pb-0 flex flex-col gap-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] font-semibold text-text-secondary">
+                            <span className="font-mono text-[12px] font-semibold text-text-secondary">
                               {ev.id}
                             </span>
-                            <span className="font-title text-[13px] font-semibold text-text-primary truncate">
+                            <span className="font-title text-[15px] font-semibold text-text-primary truncate">
                               {ev.title}
                             </span>
                           </div>
                           <EvidenceStatusBadge status={ev.status} />
                         </div>
-                        <blockquote className="font-body text-[13px] text-text-primary bg-surface-secondary/45 rounded-lg px-3 py-2 border border-border">
+                        <blockquote className="font-body text-[15px] leading-relaxed text-text-primary bg-surface-secondary/45 rounded-lg px-3.5 py-2.5 border border-border">
                           “{ev.quote}”
                         </blockquote>
-                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-muted">
-                          <span className="inline-flex items-center gap-1 truncate">
-                            <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true" />
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[12px] text-text-muted">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <ShieldCheck className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
                             {ev.source}
                           </span>
                           <span className="tabular-nums">
@@ -805,21 +814,21 @@ export const ExperimentLabView: React.FC = () => {
               {/* Criteria & Channels Reference Rail */}
               <aside className="lg:col-span-4 flex flex-col gap-4">
                 <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-2">
-                  <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+                  <h3 className="font-headline text-[18px] font-semibold text-text-primary">
                     Measurable success criteria
                   </h3>
-                  <p className="font-body text-[13px] text-text-secondary leading-relaxed">
+                  <p className="font-body text-[15px] text-text-secondary leading-relaxed">
                     {selectedExp.successCriteria}
                   </p>
                 </div>
 
-                <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-2.5">
-                  <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+                <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-3">
+                  <h3 className="font-headline text-[18px] font-semibold text-text-primary">
                     Execution channels
                   </h3>
                   <ul className="divide-y divide-border">
                     {selectedExp.channels.map((ch, idx) => (
-                      <li key={idx} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-[12.5px]">
+                      <li key={idx} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-[14px]">
                         <span
                           className={
                             ch.status === 'SUPPORTED' ? 'text-text-primary font-medium' : 'text-text-secondary'
@@ -828,7 +837,7 @@ export const ExperimentLabView: React.FC = () => {
                           {ch.label}
                         </span>
                         <span
-                          className={`font-mono text-[10.5px] font-semibold shrink-0 ${
+                          className={`font-mono text-[12px] font-semibold shrink-0 ${
                             ch.status === 'SUPPORTED' ? 'text-success' : 'text-text-muted'
                           }`}
                         >
@@ -840,17 +849,17 @@ export const ExperimentLabView: React.FC = () => {
                 </div>
 
                 {recentExpEvents.length > 0 && (
-                  <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-2">
-                    <h3 className="font-headline text-[14px] font-semibold text-text-primary">
+                  <div className="bg-surface border border-border rounded-xl p-5 shadow-2xs flex flex-col gap-2.5">
+                    <h3 className="font-headline text-[18px] font-semibold text-text-primary">
                       Recent audit trace
                     </h3>
                     <ul className="divide-y divide-border">
                       {recentExpEvents.map((evt) => (
-                        <li key={evt.id} className="py-2 first:pt-0 last:pb-0 flex flex-col gap-0.5">
-                          <span className="font-mono text-[10.5px] font-semibold text-primary">
+                        <li key={evt.id} className="py-2.5 first:pt-0 last:pb-0 flex flex-col gap-1">
+                          <span className="font-mono text-[12px] font-semibold text-primary">
                             {evt.title} · {evt.timestamp}
                           </span>
-                          <span className="font-body text-[12px] text-text-secondary wrap-anywhere">
+                          <span className="font-body text-[14px] text-text-secondary wrap-anywhere">
                             {evt.meta}
                           </span>
                         </li>

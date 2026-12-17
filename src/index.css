@@ -67,6 +67,12 @@
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 /* React Flow theme alignment with FounderOps light indigo palette */
@@ -128,3 +134,181 @@
     stroke-dasharray: none;
   }
 }
+
+/* ============================================================================
+   FounderOps Global Button Lighting System
+   - Restrained enterprise cyan-to-indigo glass border glow & surface reflection
+   - Zero layout shift, native cursor preserved, touch & reduced-motion safe
+   ============================================================================ */
+
+@layer components {
+  button[class*='rounded']:not(:disabled),
+  .react-flow__controls-button:not(:disabled) {
+    position: relative;
+    isolation: isolate;
+    --fo-mx: 50%;
+    --fo-my: 50%;
+    --fo-glow: 0;
+    --fo-border-c1: rgba(6, 182, 212, 0.94);
+    --fo-border-c2: rgba(79, 70, 229, 0.90);
+    --fo-border-c3: rgba(99, 102, 241, 0.36);
+    --fo-reflect-c1: rgba(6, 182, 212, 0.26);
+    --fo-reflect-c2: rgba(99, 102, 241, 0.28);
+    --fo-glow-strength: 0.88;
+    --fo-reflect-strength: 0.8;
+  }
+
+  /* Primary interactive controls */
+  button[class*='bg-primary-interaction']:not(:disabled),
+  button[class*='bg-primary']:not([class*='bg-primary-container']):not(:disabled),
+  button[class*='bg-text-primary']:not(:disabled) {
+    --fo-border-c1: rgba(34, 211, 238, 0.98);
+    --fo-border-c2: rgba(99, 102, 241, 0.96);
+    --fo-border-c3: rgba(165, 180, 252, 0.60);
+    --fo-reflect-c1: rgba(6, 182, 212, 0.42);
+    --fo-reflect-c2: rgba(79, 70, 229, 0.44);
+    --fo-glow-strength: 1;
+    --fo-reflect-strength: 1;
+  }
+
+  /* Destructive / critical controls */
+  button[class*='bg-critical']:not(:disabled),
+  button[class*='text-critical']:not(:disabled),
+  button[class*='border-critical']:not(:disabled) {
+    --fo-border-c1: rgba(244, 63, 94, 0.90);
+    --fo-border-c2: rgba(220, 38, 38, 0.86);
+    --fo-border-c3: rgba(99, 102, 241, 0.44);
+    --fo-reflect-c1: rgba(220, 38, 38, 0.30);
+    --fo-reflect-c2: rgba(244, 63, 94, 0.24);
+    --fo-glow-strength: 0.9;
+    --fo-reflect-strength: 0.78;
+  }
+
+  /* Cursor-reactive gradient border perimeter (zero interior overlap) */
+  button[class*='rounded']:not(:disabled)::before,
+  .react-flow__controls-button:not(:disabled)::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(
+      96px circle at var(--fo-mx) var(--fo-my),
+      var(--fo-border-c1) 0%,
+      var(--fo-border-c2) 48%,
+      var(--fo-border-c3) 76%,
+      transparent 100%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: clamp(0, calc(var(--fo-glow) * var(--fo-glow-strength)), 1);
+    transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Subtle reflective glow underneath the button, like glass surface bounce */
+  button[class*='rounded']:not(:disabled)::after {
+    content: '';
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    bottom: -6px;
+    height: 11px;
+    border-radius: 9999px;
+    pointer-events: none;
+    z-index: -1;
+    background: radial-gradient(
+      ellipse at var(--fo-mx) 25%,
+      var(--fo-reflect-c1) 0%,
+      var(--fo-reflect-c2) 56%,
+      transparent 88%
+    );
+    filter: blur(7px);
+    opacity: calc(var(--fo-glow) * var(--fo-reflect-strength));
+    transform: scaleX(calc(0.92 + var(--fo-glow) * 0.08));
+    transition:
+      opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button[class*='rounded']:not(:disabled):focus-visible::before {
+    opacity: calc(0.9 * var(--fo-glow-strength));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button[class*='rounded']:not(:disabled):not(.absolute):not(.fixed):not(.sticky),
+  .react-flow__controls-button:not(:disabled) {
+    transition:
+      transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 150ms ease,
+      border-color 180ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  button[class*='rounded']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover,
+  .react-flow__controls-button:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow:
+      0 5px 15px -6px rgba(79, 70, 229, 0.18),
+      0 2px 8px -3px rgba(6, 182, 212, 0.14);
+  }
+
+  button[class*='bg-primary-interaction']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover,
+  button[class*='bg-primary']:not([class*='bg-primary-container']):not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover,
+  button[class*='bg-text-primary']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover {
+    box-shadow:
+      0 7px 18px -5px rgba(79, 70, 229, 0.34),
+      0 3px 10px -2px rgba(6, 182, 212, 0.24);
+  }
+
+  button[class*='bg-critical']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover,
+  button[class*='text-critical']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover,
+  button[class*='border-critical']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):hover {
+    box-shadow:
+      0 6px 16px -6px rgba(220, 38, 38, 0.24),
+      0 2px 8px -3px rgba(244, 63, 94, 0.16);
+  }
+
+  button[class*='rounded']:not(:disabled):not(.absolute):not(.fixed):not(.sticky):active,
+  .react-flow__controls-button:not(:disabled):active {
+    transform: translateY(0) scale(0.985);
+    transition-duration: 90ms;
+  }
+
+  button[class*='rounded']:not(:disabled):hover::before,
+  .react-flow__controls-button:not(:disabled):hover::before {
+    opacity: var(--fo-glow-strength);
+  }
+
+  button[class*='rounded']:not(:disabled):hover::after {
+    opacity: var(--fo-reflect-strength);
+  }
+}
+
+/* Disable glow animations on touch devices or reduced-motion */
+@media (hover: none), (pointer: coarse) {
+  button[class*='rounded']::before,
+  button[class*='rounded']::after,
+  .react-flow__controls-button::before {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button[class*='rounded'],
+  button[class*='rounded']::before,
+  button[class*='rounded']::after,
+  .react-flow__controls-button,
+  .react-flow__controls-button::before {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+

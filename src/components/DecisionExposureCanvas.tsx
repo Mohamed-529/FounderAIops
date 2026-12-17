@@ -89,19 +89,19 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
     ctx.fillRect(0, 0, width, height);
 
     // Subtle horizontal grid lines
-    const padLeft = 72;
-    const padRight = 84;
-    const padTop = 18;
+    const padLeft = 74;
+    const padRight = 94;
+    const padTop = 16;
     const chartW = Math.max(width - padLeft - padRight, 90);
     const rowCount = Math.max(visibleDecisions.length, 1);
-    const rowH = Math.min(44, Math.floor((height - padTop - 16) / rowCount));
+    const rowH = Math.min(48, Math.floor((height - padTop - 12) / rowCount));
 
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 1;
     for (let t = 0; t <= 4; t++) {
       const gx = Math.round(padLeft + (chartW * t) / 4) + 0.5;
       ctx.beginPath();
-      ctx.moveTo(gx, padTop - 6);
+      ctx.moveTo(gx, padTop - 4);
       ctx.lineTo(gx, padTop + rowCount * rowH);
       ctx.stroke();
     }
@@ -119,20 +119,20 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
       if (isSelected || isHovered) {
         ctx.fillStyle = isSelected ? '#EEF2FF' : '#F8FAFC';
         ctx.beginPath();
-        ctx.roundRect(4, y + 2, width - 8, rowH - 8, 6);
+        ctx.roundRect(4, y + 2, width - 8, rowH - 6, 6);
         ctx.fill();
       }
 
       // Left ID label
-      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.font = '600 12px "JetBrains Mono", monospace';
       ctx.fillStyle = isSelected ? '#3730A3' : '#0F172A';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(dec.id, 12, y + rowH / 2 - 2);
+      ctx.fillText(dec.id, 12, y + rowH / 2 - 1);
 
       // Bar background track
-      const barY = y + rowH / 2 - 8;
-      const barH = 12;
+      const barY = y + rowH / 2 - 9;
+      const barH = 16;
       ctx.fillStyle = '#F1F5F9';
       ctx.beginPath();
       ctx.roundRect(padLeft, barY, chartW, barH, 4);
@@ -149,17 +149,17 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
       // Verified acceptance ratio overlay inside budget bar
       const passCount = dec.acceptanceCriteria.filter((c) => c.status === 'PASS').length;
       const totalAc = Math.max(dec.acceptanceCriteria.length, 1);
-      const verifiedW = Math.max(6, Math.round(fillW * (passCount / totalAc)));
+      const verifiedW = Math.max(8, Math.round(fillW * (passCount / totalAc)));
       ctx.fillStyle = tone.bar;
       ctx.beginPath();
       ctx.roundRect(padLeft, barY, verifiedW, barH, 4);
       ctx.fill();
 
       // Right numeric exposure
-      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.font = '600 12px "JetBrains Mono", monospace';
       ctx.fillStyle = tone.text;
       ctx.textAlign = 'right';
-      ctx.fillText(formatINR(dec.budget), width - 12, y + rowH / 2 - 2);
+      ctx.fillText(formatINR(dec.budget), width - 12, y + rowH / 2 - 1);
     });
 
     rowBoundsRef.current = bounds;
@@ -173,16 +173,16 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
 
   return (
     <div className="w-full h-full bg-surface flex flex-col justify-between p-5 lg:p-6 gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="font-mono text-[11px] font-semibold tracking-[0.05em] text-text-secondary uppercase block">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-headline text-[18px] font-semibold tracking-[-0.015em] text-text-primary">
             Portfolio Risk &amp; Readiness Matrix
-          </span>
-          <p className="font-body text-[12px] text-text-secondary mt-0.5">
-            Bar width = capital committed · Filled progress = verified criteria. Select a row to inspect.
+          </h2>
+          <p className="font-body text-[14px] text-text-secondary mt-0.5">
+            Bar width shows capital committed; filled fill shows verified criteria.
           </p>
         </div>
-        <span className="font-mono text-[11px] font-semibold text-text-primary tabular-nums shrink-0">
+        <span className="font-mono text-[12px] font-semibold text-critical tabular-nums shrink-0">
           {formatINR(atRiskExposure)} / {formatINR(totalExposure)} exposed
         </span>
       </div>
@@ -214,7 +214,7 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
             const hit = findRowAtY(e.clientY - rect.top);
             if (hit) onOpenDecisionWorkspace(hit.id);
           }}
-          className="w-full h-[212px] block"
+          className="w-full h-[200px] block"
         />
       </div>
 
@@ -232,7 +232,7 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
               onClick={() => onSelectDecision(dec)}
               onMouseEnter={() => onHoverDecision(dec)}
               onMouseLeave={() => onHoverDecision(null)}
-              className={`w-full px-3 py-1.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
+              className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
                 isSelected
                   ? 'bg-primary-container/60 border-primary/30'
                   : 'bg-surface hover:bg-surface-hover border-border'
@@ -240,19 +240,19 @@ export const DecisionExposureCanvas: React.FC<DecisionExposureCanvasProps> = ({
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className="w-2 h-2 rounded-xs shrink-0"
+                  className="w-2.5 h-2.5 rounded-xs shrink-0"
                   style={{ backgroundColor: tone.bar }}
                   aria-hidden="true"
                 />
-                <span className="font-mono text-[11px] font-semibold text-text-primary shrink-0">
+                <span className="font-mono text-[12px] font-semibold text-text-primary shrink-0">
                   {dec.id}
                 </span>
-                <span className="font-label text-[12px] text-text-secondary truncate">
+                <span className="font-label text-[14px] text-text-secondary truncate">
                   {dec.shortTitle}
                 </span>
               </div>
-              <span className="font-mono text-[11px] tabular-nums shrink-0" style={{ color: tone.text }}>
-                {passCount}/{totalAc} rules · {tone.label}
+              <span className="font-mono text-[12px] font-semibold tabular-nums shrink-0" style={{ color: tone.text }}>
+                {passCount}/{totalAc} · {tone.label}
               </span>
             </button>
           );

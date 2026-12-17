@@ -92,11 +92,11 @@ export const NewDecisionDrawer: React.FC = () => {
             <div>
               <h2
                 id="new-decision-title"
-                className="font-headline text-[18px] font-semibold text-text-primary"
+                className="font-headline text-[20px] font-semibold text-text-primary"
               >
                 New business commitment
               </h2>
-              <p className="font-body text-[13px] text-text-secondary mt-0.5">
+              <p className="font-body text-[15px] text-text-secondary mt-1">
                 Capture the commitment before AI extracts assumptions and criteria.
               </p>
             </div>
@@ -114,7 +114,7 @@ export const NewDecisionDrawer: React.FC = () => {
             <div>
               <label
                 htmlFor="dec-action"
-                className="block font-label text-[13px] font-medium text-text-primary mb-1"
+                className="block font-label text-[14px] font-medium text-text-primary mb-1.5"
               >
                 Proposed action
               </label>
@@ -124,7 +124,7 @@ export const NewDecisionDrawer: React.FC = () => {
                 value={action}
                 onChange={(e) => setAction(e.target.value)}
                 placeholder="e.g., Launch automated workflow onboarding for B2B operations teams"
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[14px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+                className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[15px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
               />
             </div>
 
@@ -132,7 +132,7 @@ export const NewDecisionDrawer: React.FC = () => {
               <div>
                 <label
                   htmlFor="dec-budget"
-                  className="block font-label text-[13px] font-medium text-text-primary mb-1"
+                  className="block font-label text-[14px] font-medium text-text-primary mb-1.5"
                 >
                   Proposed budget
                 </label>
@@ -142,13 +142,13 @@ export const NewDecisionDrawer: React.FC = () => {
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
                   placeholder="₹2,00,000"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+                  className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 font-mono text-[15px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
                 />
               </div>
               <div>
                 <label
                   htmlFor="dec-timeline"
-                  className="block font-label text-[13px] font-medium text-text-primary mb-1"
+                  className="block font-label text-[14px] font-medium text-text-primary mb-1.5"
                 >
                   Timeline
                 </label>
@@ -158,7 +158,7 @@ export const NewDecisionDrawer: React.FC = () => {
                   value={timeline}
                   onChange={(e) => setTimeline(e.target.value)}
                   placeholder="60 days"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+                  className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 font-mono text-[15px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
                 />
               </div>
             </div>
@@ -166,7 +166,7 @@ export const NewDecisionDrawer: React.FC = () => {
             <div>
               <label
                 htmlFor="dec-outcome"
-                className="block font-label text-[13px] font-medium text-text-primary mb-1"
+                className="block font-label text-[14px] font-medium text-text-primary mb-1.5"
               >
                 Expected outcome
               </label>
@@ -176,14 +176,14 @@ export const NewDecisionDrawer: React.FC = () => {
                 value={expectedOutcome}
                 onChange={(e) => setExpectedOutcome(e.target.value)}
                 placeholder="Measurable operational or revenue outcome..."
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[14px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
+                className="w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[15px] text-text-primary focus:border-primary-interaction focus:outline-none focus:ring-2 focus:ring-primary-interaction/20"
               />
             </div>
 
             {errorMsg && (
               <div
                 role="alert"
-                className="p-3 rounded-lg bg-critical-container border border-critical/20 text-on-critical-container text-[13px]"
+                className="p-3 rounded-lg bg-critical-container border border-critical/20 text-on-critical-container text-[14px]"
               >
                 {errorMsg}
               </div>
@@ -194,14 +194,14 @@ export const NewDecisionDrawer: React.FC = () => {
                 type="button"
                 onClick={handleClose}
                 disabled={loading}
-                className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[13px] font-medium"
+                className="px-4 py-2 bg-surface hover:bg-surface-hover text-text-primary border border-border rounded-lg font-label text-[14px] font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[13px] font-medium"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[14px] font-semibold"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 <span>{loading ? 'Extracting...' : 'Extract assumptions'}</span>
@@ -210,7 +210,7 @@ export const NewDecisionDrawer: React.FC = () => {
           </form>
         </div>
 
-        <p className="font-mono text-[11px] text-text-secondary pt-6">
+        <p className="font-mono text-[12px] text-text-secondary pt-6">
           Extracted criteria start unverified until matched against customer evidence.
         </p>
       </div>
