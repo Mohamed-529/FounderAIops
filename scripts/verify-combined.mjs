@@ -4,6 +4,8 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { MongoClient } from 'mongodb';
 
+import { VerificationFailure, failureLabel, readApi } from './combined-diagnostics.mjs';
+
 const env = process.env;
 const local = process.argv.includes('--local-two');
 const multi = local || process.argv.includes('--two-founders');
@@ -45,8 +47,9 @@ async function runProcess(replay, founders) {
       SESSION_SECRET: secret(), FOUNDEROPS_ADMIN_PASSCODE: secret() },
     stdio: ['ignore', 'ignore', 'ignore', 'ipc']
   });
-  let result;
+  let result, failure;
   child.on('message', msg => {
+    if (msg.failure) failure = msg.failure;
     if (msg.pass) pass(msg.pass);
     if (msg.stage) stage = msg.stage;
     if (msg.result) result = msg.result;
@@ -54,6 +57,7 @@ async function runProcess(replay, founders) {
   const done = once(child, 'exit');
   child.send({ replay, founders });
   const [code] = await done;
+  if (failure) throw new VerificationFailure(failure);
   check(code === 0 && result);
   return result;
 }
@@ -127,7 +131,7 @@ async function supervise() {
 
 async function application(previous, founders) {
   const mark = stage => process.send({ stage });
-  const report = pass => process.send({ pass });
+  const stages = founders.map(() => previous ? 'login' : 'authentication');
   mark('isolated API startup');
   const { dbInstance, resolveMongoDbName } = await import('../src/backend/persistence.ts');
   const { createApiApp } = await import('../src/backend/app.ts');
@@ -139,6 +143,8 @@ async function application(previous, founders) {
   await once(server, 'listening');
   try {
     async function workflow(founder, index) {
+      const mark = value => { stages[index] = value; };
+      const report = message => process.send({ pass: 'founder ' + (index + 1) + ' ' + message });
       const replay = previous?.[index];
       let token;
       async function api(path, body) {
@@ -147,8 +153,7 @@ async function application(previous, founders) {
           headers: { 'Content-Type': 'application/json', ...(token && !path.startsWith('public/') ?
             { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body)
         });
-        check(r.ok);
-        return r.json();
+        return readApi(r, path === 'decisions/extract');
       }
       const session = founder && !replay
         ? await api('auth/register', founder)
@@ -185,12 +190,9 @@ async function application(previous, founders) {
       if (!local) {
         mark('Gemini extraction');
         draft = await api('decisions/extract', {
-          action: 'Launch a refrigerated freight dispatch pilot. Use one criterion requiring one signed paid pilot from one carrier.'
+          action: 'Launch a refrigerated freight dispatch pilot. Return three criteria. The first must require one signed paid pilot from one carrier (requiredThreshold=1).'
         });
-        const telemetry = draft._telemetry;
-        check(telemetry.model.startsWith('gemini') && draft.assumptions.length && draft.acceptanceCriteria.length);
-        report('extraction ' + telemetry.model + ', tokens ' + Number(telemetry.usage?.total_tokens || 0));
-        check(draft.acceptanceCriteria[0].requiredThreshold === 1);
+        report('Gemini extraction, tokens ' + Number(draft._telemetry.usage?.total_tokens || 0));
       }
       mark('decision graph and exact evidence');
       for (const [id, shortTitle, dependentOn] of [['LOG', draft?.shortTitle ?? 'Freight pilot'], ['VAN', 'Lease vans', 'LOG'], ['FUEL', founderName + ' fuel study']]) {
@@ -240,7 +242,9 @@ async function application(previous, founders) {
     }
     // Keep all requests in the same service instance. Wait for both before cleanup.
     const runs = await Promise.allSettled(founders.map(workflow));
-    check(runs.every(r => r.status === 'fulfilled'));
+    const failures = runs.flatMap((run, i) => run.status === 'rejected'
+      ? ['founder ' + (i + 1) + ' ' + stages[i] + ': ' + failureLabel(run.reason)] : []);
+    if (failures.length) throw new VerificationFailure(failures.join(' | '));
     return runs.map(r => r.value);
   } finally {
     server.close();
@@ -256,12 +260,15 @@ if (!env.MONGODB_URI || (!local && !env.GEMINI_API_KEY) || !/^fo_e2e_[a-f0-9]{24
     try {
       const result = await application(replay, founders);
       process.send({ result }, () => process.exit(0));
-    } catch { process.exit(1); }
+    } catch (error) {
+      process.send({ failure: failureLabel(error) }, () => process.exit(1));
+    }
   });
 } else {
+  console.log('Mode:', local ? 'local deterministic' : multi ? 'live two founders' : 'live single founder');
   supervise().catch(err => {
     const blocked = [13, 18].includes(err.code) || err.name === 'MongoServerSelectionError';
-    console.error(blocked ? 'BLOCKED' : 'FAIL', stage);
+    console.error(blocked ? 'BLOCKED' : 'FAIL', err instanceof VerificationFailure ? err.message : stage);
     process.exitCode = blocked ? 2 : 1;
   });
 }
