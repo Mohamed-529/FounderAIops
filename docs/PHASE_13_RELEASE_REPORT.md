@@ -1,18 +1,23 @@
 # FounderOps — Phase 13: Final Production Readiness Report
 
-**Final Release Verdict: `NO-GO` for public submission (Local + Atlas `/api/ready` `PASS`; pending owner billing check, manual production deployment, and Step 5 judge verification).**
+**NO-GO for public submission.** The combined workflow passed. Billing, credential rotation and public deployment with judge verification remain open.
 
-## Combined verification follow-up on ff40199
+## Owner-executed combined live workflow
 
-**BLOCKED before connection.** Neither MONGODB_URI nor GEMINI_API_KEY was available in the local environment or a workspace dotenv file. No Atlas authentication, application startup, model calls, writes, or cleanup took place in this attempt. The earlier local-store workflow below does not verify the combined path.
+**PASS 8/8 — blocker closed.** The owner reported these terminal results from an external run of `node --import tsx scripts/verify-combined.mjs` with live Gemini and Atlas. This supersedes the earlier credential-blocked attempt at `ff40199`. No rerun was performed for this update.
 
-| Check | Result |
+| Check | Owner-reported result |
 |---|---|
-| Runner syntax, missing-secret stop, rejection of founderops as a temporary name, explicit 31-byte DB name overriding URI database | PASS locally |
-| Live Gemini extraction, semantic evidence ingestion, exact provenance, explicit version-bound approval and launch | BLOCKED |
-| Consented adaptive interview, withdrawal, dependent regression and unaffected decision | BLOCKED |
-| Atlas majority reads, saved graph replay, process restart and original record comparison | BLOCKED |
-| Cleanup | Not needed for this attempt. No temporary database created |
+| Gemini extraction | PASS — 430 tokens |
+| Gemini classification | PASS — 258 tokens |
+| Evidence and launch | PASS — exact provenance, explicit founder approval and signed launch |
+| Interview | PASS — two Gemini follow-ups and completion |
+| Atlas | PASS — persisted state and historical approval |
+| Restart | PASS — fresh process and graph replay |
+| Cleanup | PASS — this run's temporary database removed |
+| Original data | PASS — original `founderops` contents unchanged |
+
+The counts cover extraction and classification only. They do not establish total cost or free-tier eligibility.
 
 ### PowerShell retry from repository root
 
@@ -32,7 +37,7 @@ $env:FOUNDEROPS_ALLOW_TEMP_DROP = Read-Host 'Type yes only if authorized to drop
 node --import tsx scripts/verify-combined.mjs
 ```
 
-The runner starts the API on loopback in a child process with JSON fallback disabled and ephemeral local login secrets. It uses synthetic freight inputs and scripted founder actions, requires actual Gemini responses, reads the temporary database independently, then starts a fresh API process. Original collections are compared by ordered raw BSON fingerprints in memory. Concurrent customer changes can produce a mismatch. Run during a quiet window. Cleanup requires explicit opt-in and a matching ownership marker. If blocked, have the owner inspect the displayed temporary database and remove only that run's data. Do not reuse the name. No deployment is involved. The runner has not yet been validated against live services.
+The runner starts the API on loopback in a child process with JSON fallback disabled and ephemeral local login secrets. It uses synthetic freight inputs and scripted founder actions, requires actual Gemini responses, reads the temporary database independently, then starts a fresh API process. Original collections are compared by ordered raw BSON fingerprints in memory. Concurrent customer changes can produce a mismatch. Run during a quiet window. Cleanup requires explicit opt-in and a matching ownership marker. If blocked, have the owner inspect the displayed temporary database and remove only that run's data. Do not reuse the name. No deployment is involved.
 
 ---
 
@@ -73,7 +78,7 @@ The runner starts the API on loopback in a child process with JSON fallback disa
 | Criterion `PASS` Does Not Auto-Approve & Explicit Approval | **PASS** | After ingest, `AC-LOG-01` moved to `PASS`, while `DEC-LOG-01` remained **`NEEDS REVIEW`** (no auto-approval). Explicit founder `approve` (`expectedVersionHash`) returned HTTP `200`, **`APPROVED`**, `snapshotHash: "d51584e8f771..."`. |
 | Experiment Approval, Launch & Consented Adaptive Gemini Interview | **PASS** | Draft (`201`) -> founder-signed launch (`200`) -> consented interview response (`200`, `904 ms`, **`adaptiveSource: "gemini"`**, non-dental follow-up: `"How do your night dispatchers currently coordinate when those compressor alarms are missed?"`) -> complete (`200`, `EV-8FEBF99CE55D463F952FBA56`). |
 | Evidence Withdrawal, Regression Cascade, Snapshot Replay & Restart | **PASS** | Withdrew interview + ingested evidence (`200`) -> `DEC-LOG-01` regressed to **`REVALIDATION`**, `DEC-LOG-02` cascaded to **`PAUSED`**, `DEC-LOG-03` preserved at **`NEEDS REVIEW`**, `9` snapshots (`rev-10`), `1` auto-drafted revalidation experiment, and fresh `PersistentDatabase` restart reload confirmed `DEC-LOG-01 === "REVALIDATION"`. |
-| Port-3000 Dedicated Isolated Workspace Live Gemini + Atlas E2E | **BLOCKED (Isolation & Auth Boundary)** | Stopped without mutating `founderops`: (1) `src/backend/app.ts` exposes no workspace-creation API (`requireAuth` at line `345` accepts only the two seeded entries in `WORKSPACE_USERS`: `ws-dental-demo-01` and `ws-medtech-isolated-02`); (2) `GET /api/v1/auth/status` on port `3000` enforces passcode login (`authRequired: true`, `POST /api/v1/auth/demo-session` -> `403`), while `FOUNDEROPS_ADMIN_PASSCODE`, `SESSION_SECRET`, and `MONGODB_URI` are injected only into the port-`3000` process (`UNSET` in container shell, preventing `/api/v1/auth/login` or direct Atlas collection checks without exposing secrets); (3) port `3000` writes to the shared live `founderops` Atlas database (`mongoRevision: 1`, `bsonStateBytes: 27036`), where `POST /api/v1/workspace/reset` returns `403` whenever `mongoConnected` is `true` (`app.ts:481`), so creating records there would permanently mutate existing Atlas state. |
+| Combined live workflow | **PASS** | The owner used a separate temporary Atlas database for the eight checks above. The earlier port-3000 attempt stopped before writes. |
 
 ---
 
@@ -113,6 +118,7 @@ The runner starts the API on loopback in a child process with JSON fallback disa
 ## 6. Remaining Limitations & Blockers
 
 1. **Owner Billing / Free-Tier Confirmation (`BLOCKED`)**: Account owner must confirm AI Studio free-tier quota, Google Cloud billing status, and Atlas M0 cluster tier.
-2. **Temporary Atlas DB Cleanup (`PENDING`)**: Manually drop any remaining `founderops_check_*` test databases in Atlas UI if still present.
-3. **Public Deployment & Judge Verification (`BLOCKED`)**: Pending manual deployment (`NODE_ENV=production`, bare `https://...` `APP_URL`) and public URL submission for Step 5 verification.
-4. **GitHub Push (`BLOCKED` in container CLI)**: `.git` is absent in this container; push verified changes (including the `src/backend/app.ts` `25000ms` timeout fix and Phase 13 report) to `main` via the AI Studio **GitHub** button.
+2. **Credential rotation pending.** Rotate previously disclosed credentials and confirm least-privilege access. The successful run establishes connectivity only.
+3. **Public deployment and judge verification pending.** Verify production configuration, the public HTTPS URL, isolated no-cost judge access and public interviews as described in Step 5.
+
+Cleanup is confirmed for the combined run only. Any older `founderops_check_*` databases require separate ownership checks before removal.
