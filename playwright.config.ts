@@ -16,7 +16,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3100',
     launchOptions,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
@@ -49,8 +49,16 @@ export default defineConfig({
     ? undefined
     : {
         command: 'npm run dev',
-        url: 'http://127.0.0.1:3000/api/health',
-        reuseExistingServer: true,
+        url: 'http://127.0.0.1:3100/api/health',
+        reuseExistingServer: false,
         timeout: 30_000,
+        env: {
+          PORT: '3100',
+          NODE_ENV: 'development',
+          MONGODB_URI: '',
+          FOUNDEROPS_ADMIN_PASSCODE: '',
+          GEMINI_API_KEY: '',
+          FOUNDEROPS_STORE_PATH: '/tmp/founderops-playwright-e2e.json',
+        },
       },
 });

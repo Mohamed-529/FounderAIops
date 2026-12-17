@@ -4,7 +4,9 @@ FounderOps is a full-stack decision intelligence platform that continuously vali
 
 ## Verification status
 
-[Final live MongoDB Atlas verification](./docs/ATLAS_FINAL_VERIFICATION.md) (**GO** — `7/7 PASS` on live Atlas `8.0.40`, **66/66** unit tests, **15/15** Chromium E2E) and [Phase 12.1 recovery](./docs/PHASE_12_1_RECOVERY.md) supersede earlier release and benchmark claims. Live Gemini extraction, classification and interview samples passed, and live Atlas connection, `w: "majority"` durability, restart reload without JSON fallback, optimistic `revision` CAS concurrency, outage rollback/recovery, per-workspace SHA-256 audit chains, and BSON compaction/size guards are verified on an isolated Atlas database.
+**Current Priority 1 release verdict: `NO-GO` (`BLOCKED` on missing `GEMINI_API_KEY`, shell `MONGODB_URI` isolation verification, unrotated shared credentials, public `NODE_ENV=production` deployment, and GitHub push access).** See [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md) for the latest independently executed checks (`npm ci`, `npm run lint`, `npm test` **69/69 PASS**, `npm run build`, `npm run test:e2e` **15/15 PASS** on isolated local store, `npm audit` **0 vulnerabilities**, secret scan clean).
+
+Historical reference: At baseline commit `debb6b6` ([`docs/ATLAS_FINAL_VERIFICATION.md`](./docs/ATLAS_FINAL_VERIFICATION.md)), a prior live MongoDB Atlas `8.0.40` run (`7/7 PASS`, **66/66** tests at that time) and [Phase 12.1 recovery](./docs/PHASE_12_1_RECOVERY.md) were recorded; those results are superseded for current release readiness until the Priority 1 blockers in [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md) are resolved.
 
 - Evidence PASS makes a decision eligible for review. Only **Approve decision** by an authenticated founder with the current version can set APPROVED. Override is a separate, reasoned judgment. Launching an interview requires its own approval.
 - Monitor shows current data and recorded workspace revisions. Legacy summaries lack replayable state. SHA-256 detects changes against the recorded digest. It cannot prevent a database administrator from rewriting the store.
@@ -120,7 +122,8 @@ npm run test:e2e
 - [`docs/HUMAN_JUDGMENT_REPORT.md`](./docs/HUMAN_JUDGMENT_REPORT.md) — Version-bound approvals, stale-state guards & human-in-the-loop auditability
 - [`docs/RESPONSIBLE_AI_AND_PRIVACY.md`](./docs/RESPONSIBLE_AI_AND_PRIVACY.md) — Consent gates, zero internal leakage, withdrawal-to-regression loop & security hardening
 - [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — Judging mechanisms, 3-minute demo script and Devpost submission copy
-- [`docs/ATLAS_FINAL_VERIFICATION.md`](./docs/ATLAS_FINAL_VERIFICATION.md) — Final live MongoDB Atlas verification report (`7/7 PASS`, GO verdict & telemetry)
+- [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md) — Current Priority 1 release readiness report (`NO-GO` / blockers & latest regression)
+- [`docs/ATLAS_FINAL_VERIFICATION.md`](./docs/ATLAS_FINAL_VERIFICATION.md) — Live MongoDB Atlas verification log (latest follow-up + historical `debb6b6` `7/7 PASS`)
 - [Phase 12.1 recovery and release limits](./docs/PHASE_12_1_RECOVERY.md)
 - [Independent verification](./docs/CODEX_FINAL_VERIFICATION.md)
 - [Product specification](./docs/PRODUCT_SPEC.md) · [System design](./docs/SYSTEM_DESIGN.md) · [Phases](./docs/PHASES.md)

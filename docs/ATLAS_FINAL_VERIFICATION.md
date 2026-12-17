@@ -1,5 +1,9 @@
 # FounderOps — Final MongoDB Atlas Verification
 
+## Priority 1 Release Verification Follow-up
+
+**Live `scripts/verify-atlas.ts` execution BLOCKED in current runtime shell.** `MONGODB_URI` is not exposed to the agent shell environment (`node --import tsx scripts/verify-atlas.ts` exited `1`), although the local AI Studio dev server's `GET /api/health` and `GET /api/ready` observed an injected `MONGODB_URI` (`mongoConnected: true`, `mongoDbName: "founderops"`) while `GEMINI_API_KEY` remained unset (`false`). Automated regression (`69/69 PASS`), isolated local Playwright E2E (`15/15 PASS`), `tsc --noEmit`, `vite build`, `npm audit` (`0` vulnerabilities), and secret scanning passed. See [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./PRIORITY_1_RELEASE_VERIFICATION.md).
+
 ## Follow-up after 8533213
 
 **Live Atlas verification BLOCKED.** SRV lookup failed and all three member hosts refused connections before authentication. No customer data was written. The earlier 7/7 result below applies only to the historical run.

@@ -1,6 +1,6 @@
 # FounderOps — Hackathon submission package
 
-**Final verification status** — Live Gemini sample routes and all **7/7** live MongoDB Atlas `8.0.40` durability, restart, regression, snapshot, expiry/job-lease, tenant-isolation, concurrent-write, outage-recovery, BSON-limit, and local production judge-access checks passed on isolated storage ([`docs/ATLAS_FINAL_VERIFICATION.md`](./ATLAS_FINAL_VERIFICATION.md)). Set `APP_URL` when hosting publicly; human time savings and commercial quota costs remain modeled/unmeasured.
+**Priority 1 release status** — **NO-GO (`BLOCKED`)**: Current local regression passes (**69/69** automated tests, **15/15** isolated Chromium E2E, `npm run lint`, `npm run build`, `npm audit` `0` vulnerabilities), while live `GEMINI_API_KEY` verification, isolated `scripts/verify-atlas.ts` re-run, credential rotation, public `NODE_ENV=production` deployment, and judge URL verification remain blocked ([`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./PRIORITY_1_RELEASE_VERIFICATION.md)). Historical `debb6b6` checks passed `7/7` against live Atlas `8.0.40` ([`docs/ATLAS_FINAL_VERIFICATION.md`](./ATLAS_FINAL_VERIFICATION.md)); human time savings and commercial quota costs remain modeled/unmeasured.
 
 ## Ten judging mechanisms
 
