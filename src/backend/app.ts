@@ -1444,7 +1444,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
           },
         }),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Gemini extraction timed out after 15000ms.')), 15000)
+          setTimeout(() => reject(new Error('Gemini extraction timed out after 25000ms.')), 25000)
         ),
       ]);
       const latencyMs = Date.now() - t0;

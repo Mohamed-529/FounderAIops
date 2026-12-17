@@ -28,6 +28,6 @@
 ## Live Verification & Zero Simulated AI Policy
 
 - **No Simulated AI Success**: FounderOps never fabricates fake Gemini outputs or silently fakes AI telemetry.
-  - Phase 12.1 verified live extraction, semantic fallback and two adaptive follow-ups on synthetic inputs. Billing was not verified. Extraction requires Gemini. Classification escalates eligible ambiguous text only. Interview follow-ups can use contextual rules.
+  - Phase 12.1 and Phase 13 verified live extraction (`135 in / 321 out / 456 total` tokens, `1,693 ms`), semantic fallback (`201 in / 55 out / 256 total` tokens, `9,783 ms`), and contextual adaptive interview follow-up (`861 ms`, `adaptiveSource: "gemini"`) on `gemini-3.5-flash-lite` with `store: false`. Billing/free-tier quota status remains owner-verified.
   - If `GEMINI_API_KEY` is absent in local development, deterministic fail-closed safeguards transparently report `source: "deterministic"` or `adaptiveSource: "contextual"` rather than pretending an AI call succeeded.
   - In `NODE_ENV=production`, startup **fails closed** (`PRODUCTION_FAIL_CLOSED`) if `GEMINI_API_KEY` is missing.

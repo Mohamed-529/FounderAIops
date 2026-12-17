@@ -122,7 +122,8 @@ npm run test:e2e
 - [`docs/HUMAN_JUDGMENT_REPORT.md`](./docs/HUMAN_JUDGMENT_REPORT.md) — Version-bound approvals, stale-state guards & human-in-the-loop auditability
 - [`docs/RESPONSIBLE_AI_AND_PRIVACY.md`](./docs/RESPONSIBLE_AI_AND_PRIVACY.md) — Consent gates, zero internal leakage, withdrawal-to-regression loop & security hardening
 - [`docs/HACKATHON_SUBMISSION.md`](./docs/HACKATHON_SUBMISSION.md) — Judging mechanisms, 3-minute demo script and Devpost submission copy
-- [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md) — Current Priority 1 release readiness report (`NO-GO` / blockers & latest regression)
+- [`docs/PHASE_13_RELEASE_REPORT.md`](./docs/PHASE_13_RELEASE_REPORT.md) — Phase 13 final production readiness report (`NO-GO` / active Atlas auth blocker & manual deploy steps)
+- [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./docs/PRIORITY_1_RELEASE_VERIFICATION.md) — Historical Priority 1 release report (`NO-GO` / blockers)
 - [`docs/ATLAS_FINAL_VERIFICATION.md`](./docs/ATLAS_FINAL_VERIFICATION.md) — Live MongoDB Atlas verification log (latest follow-up + historical `debb6b6` `7/7 PASS`)
 - [Phase 12.1 recovery and release limits](./docs/PHASE_12_1_RECOVERY.md)
 - [Independent verification](./docs/CODEX_FINAL_VERIFICATION.md)

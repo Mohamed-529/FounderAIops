@@ -55,4 +55,8 @@ No controlled human timing study was performed. The 45–90 minute manual baseli
 - **Deterministic Bypass (0 AI calls)**: `8 / 28` samples (`28.6%` handled in `< 1 ms` with zero API calls)
 - **Configured Gemini Fallback Calls**: `20 / 28` samples
 - **Exact Measured Tokens**: `4,092` input + `1,101` output = **`5,193` total tokens** (`~260` tokens/call)
-- **Current cost** unknown. Prior estimates assume free-tier eligibility.
+### C. Phase 13 Measured Live `gemini-3.5-flash-lite` Telemetry (Isolated Non-Dental Run)
+- **Decision Extraction (`POST /api/v1/decisions/extract`)**: `1,693 ms` model latency (`1,765 ms` HTTP), `135` input + `321` output = **`456` total tokens**.
+- **Hybrid Evidence Classification (`POST /api/v1/evidence/classify`)**: `9,783 ms`, `201` input + `55` output = **`256` total tokens** (`source: "gemini-hybrid"`, `aiCalls: 1`).
+- **Adaptive Interview Follow-Up (`POST /api/v1/public/interviews/:token/response`)**: `861 ms` HTTP (`adaptiveSource: "gemini"`).
+- **Current cost / billing status**: Owner verification of billing tier and free-tier quota remains pending (`$0.00` not claimed without billing console proof). Manual `45–90 minute` baseline remains an **estimate**; only API/engine execution latencies above are directly measured.
