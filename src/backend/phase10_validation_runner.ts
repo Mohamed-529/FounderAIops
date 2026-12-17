@@ -418,7 +418,7 @@ async function runCrossIndustryScenarios() {
   dbInstance.commit((db) => {
     db.workspaces = [
       {
-        workspaceId: 'ws-cross-industry-eval',
+        workspaceId: 'ws-medtech-isolated-02',
         workspaceName: 'Cross-Industry Validation Lab',
         founderName: 'Aarav Mehta',
         isDemoScenario: false,
@@ -447,10 +447,10 @@ async function runCrossIndustryScenarios() {
   // Issue auth token for the isolated non-dental workspace
   const { issueSessionToken } = await import('./auth');
   const token = issueSessionToken({
-    userId: 'usr-cross-industry',
-    email: 'founder@cross-industry.test',
+    userId: 'usr-priya-02',
+    email: 'priya@medtech.in',
     founderName: 'Aarav Mehta',
-    workspaceId: 'ws-cross-industry-eval',
+    workspaceId: 'ws-medtech-isolated-02',
     role: 'founder',
     demoMode: false,
   });
@@ -743,7 +743,7 @@ async function runCrossIndustryScenarios() {
     const log01After = s1List.find((d: any) => d.id === log01Id);
     const log02After = s1List.find((d: any) => d.id === log02Id);
     const log03After = s1List.find((d: any) => d.id === log03Id);
-    const s1Snapshots = dbInstance.getDb().graphSnapshots.filter((s) => s.workspaceId === 'ws-cross-industry-eval');
+    const s1Snapshots = dbInstance.getDb().graphSnapshots.filter((s) => s.workspaceId === 'ws-medtech-isolated-02');
     const s1Drafts = dbInstance.getDb().experiments.filter((e) => e.linkedDecisionId === log01Id && e.status === 'AWAITING APPROVAL');
 
     const s1Ms = Number((performance.now() - s1Start).toFixed(1));
@@ -1140,7 +1140,7 @@ async function runCrossIndustryScenarios() {
     };
 
     // Total snapshot audit across all 3 scenarios
-    const totalSnapshots = dbInstance.getDb().graphSnapshots.filter((s) => s.workspaceId === 'ws-cross-industry-eval').length;
+    const totalSnapshots = dbInstance.getDb().graphSnapshots.filter((s) => s.workspaceId === 'ws-medtech-isolated-02').length;
     results.summary = {
       allThreeScenariosPassed:
         results.scenario1_ColdChainLogistics.passed &&

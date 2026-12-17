@@ -27,7 +27,9 @@ const DecisionMonitorView = React.lazy(async () => ({
 
 function WorkspaceSignInGate() {
   const { loginWithPasscode } = useFounderOps();
-  const [email, setEmail] = useState('aarav@dentalops.in');
+  const [email, setEmail] = useState('');
+  const [registering, setRegistering] = useState(false);
+  const [name, setName] = useState('');
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -36,7 +38,7 @@ function WorkspaceSignInGate() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
-    const res = await loginWithPasscode(email, passcode);
+    const res = await loginWithPasscode(email, passcode, registering ? name : undefined);
     if (!res.ok) {
       setError(res.error || 'Sign-in failed.');
     }
@@ -54,13 +56,19 @@ function WorkspaceSignInGate() {
             FounderOps Workspace Auth
           </span>
           <h1 className="font-headline text-[28px] leading-[1.2] tracking-[-0.02em] font-bold text-text-primary mt-1.5">
-            Sign in to workspace
+            {registering ? 'Create your workspace' : 'Sign in to workspace'}
           </h1>
           <p className="font-body text-[15px] leading-[1.55] text-text-secondary mt-1.5">
-            Enter your workspace email and administrator passcode.
+            {registering ? 'Choose a password with at least 12 characters.' : 'Enter your email and password or workspace passcode.'}
           </p>
         </div>
 
+        {registering && <label className="text-sm font-medium">
+          Founder name
+          <input required minLength={2} maxLength={80} autoComplete="name" value={name}
+            onChange={e => setName(e.target.value)}
+            className="mt-1.5 w-full min-h-[44px] rounded-lg border border-border bg-surface px-3.5" />
+        </label>}
         <div>
           <label htmlFor="auth-email" className="block font-label text-[14px] font-medium text-text-primary mb-1.5">
             Workspace email
@@ -77,11 +85,13 @@ function WorkspaceSignInGate() {
 
         <div>
           <label htmlFor="auth-passcode" className="block font-label text-[14px] font-medium text-text-primary mb-1.5">
-            Passcode
+            {registering ? 'Password' : 'Password or passcode'}
           </label>
           <input
             id="auth-passcode"
             type="password"
+            autoComplete={registering ? 'new-password' : 'current-password'}
+            minLength={registering ? 12 : 4} maxLength={128}
             required
             value={passcode}
             onChange={(e) => setPasscode(e.target.value)}
@@ -100,7 +110,11 @@ function WorkspaceSignInGate() {
           disabled={submitting}
           className="w-full min-h-[44px] px-4 py-2.5 bg-primary-interaction hover:bg-primary disabled:opacity-60 text-on-primary-interaction rounded-lg font-label text-[15px] font-semibold"
         >
-          {submitting ? 'Signing in...' : 'Sign in'}
+          {submitting ? 'Please wait…' : registering ? 'Create workspace' : 'Sign in'}
+        </button>
+        <button type="button" disabled={submitting} className="min-h-11 text-primary-interaction font-medium"
+          onClick={() => { setRegistering(!registering); setError(null); setPasscode(''); }}>
+          {registering ? 'Already registered? Sign in' : 'Create a founder account'}
         </button>
       </form>
     </div>
@@ -109,7 +123,7 @@ function WorkspaceSignInGate() {
 
 function FounderOpsAppRouter() {
   const {
-    activeScreen,
+    activeScreen, decisions, setIsNewDecisionOpen, isLoading, apiError,
     authToken,
     authRequired,
     showSignInReveal,
@@ -121,7 +135,7 @@ function FounderOpsAppRouter() {
   useEffect(() => {
     if (!authToken) return;
 
-    let eventSource: EventSource | null = null;
+    const stream = new AbortController();
     let pollTimer: number | null = null;
 
     const startPolling = () => {
@@ -133,27 +147,38 @@ function FounderOpsAppRouter() {
       }, 20000);
     };
 
-    try {
-      eventSource = new EventSource(`/api/v1/events?token=${encodeURIComponent(authToken)}`);
-      eventSource.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data && data.type && data.type !== 'CONNECTED') {
-            refreshFromBackend();
+    // Use an authorization header so access tokens never appear in browser URLs.
+    async function subscribe() {
+      try {
+        const response = await fetch('/api/v1/events', {
+          headers: { Authorization: 'Bearer ' + authToken },
+          signal: stream.signal,
+        });
+        if (!response.ok || !response.body) return;
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let pending = '';
+        while (!stream.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const frames = (pending + value).split('\n\n');
+          pending = frames.pop() ?? '';
+          if (frames.some(frame => frame.startsWith('data: ') && JSON.parse(frame.slice(6)).type !== 'CONNECTED')) {
+            void refreshFromBackend();
           }
-        } catch {
-          // Ignore malformed SSE payloads
         }
-      };
-      eventSource.onerror = () => {
-        startPolling();
-      };
-    } catch {
-      startPolling();
+      } catch {
+        // Fall back to scoped polling on network or stream errors.
+      } finally {
+        if (!stream.signal.aborted) {
+          void refreshFromBackend();
+          startPolling();
+        }
+      }
     }
+    void subscribe();
 
     return () => {
-      if (eventSource) eventSource.close();
+      stream.abort();
       if (pollTimer !== null) window.clearInterval(pollTimer);
     };
   }, [authToken, refreshFromBackend]);
@@ -162,14 +187,22 @@ function FounderOpsAppRouter() {
     return <PublicCustomerInterviewView />;
   }
 
-  if (authRequired && !authToken) {
+  if (!authToken && !authRequired && isLoading) return <main role="status">Loading workspace…</main>;
+  if (!authToken) {
     return <WorkspaceSignInGate />;
   }
 
   return (
     <>
       <AppShell>
-        {activeScreen === 'overview' && <CommandCenterView />}
+        {activeScreen === 'overview' && (decisions.length ? <CommandCenterView /> :
+          <main className="mx-auto max-w-xl px-6 py-16 text-center">
+            <h1 className="font-headline text-3xl font-bold">Command Center</h1>
+            <p className="my-5 text-text-secondary">{apiError || (isLoading ? 'Loading workspace…' :
+              'Start with one decision. Define what evidence would make it worth pursuing.')}</p>
+            {!isLoading && !apiError && <button className="rounded-lg bg-primary-interaction text-on-primary-interaction px-5 py-3"
+              onClick={() => setIsNewDecisionOpen(true)}>Create your first decision</button>}
+          </main>)}
         <React.Suspense fallback={<main role="status" className="p-6 text-[15px]">Loading workspace…</main>}>
           {activeScreen === 'decisions' && <DecisionWorkspaceView />}
           {activeScreen === 'experiments' && <ExperimentLabView />}

@@ -165,6 +165,10 @@ function extractUsageTokens(usage: unknown): { input: number; output: number; to
   return { input, output, total };
 }
 
+export function needsSemanticModel(excerpt: string, det = classifyEvidenceText(excerpt)) {
+  return det.classification === 'AMBIGUOUS' && det.matchedSignals.length === 0 && excerpt.trim().length >= 8;
+}
+
 /**
  * Hybrid Evidence Classifier:
  * 1. Deterministic fail-closed guards (Injection, Contradiction, Explicit Hedge, Verified Support) run first.
@@ -180,11 +184,7 @@ export async function classifyEvidenceHybrid(
   const det = classifyEvidenceText(excerpt);
 
   // Never allow LLM to override deterministic injection, contradiction, explicit hedge, or matched support
-  const shouldEscalateToGemini =
-    Boolean(options?.useLiveAi) &&
-    det.classification === 'AMBIGUOUS' &&
-    det.matchedSignals.length === 0 &&
-    excerpt.trim().length >= 8;
+  const shouldEscalateToGemini = options?.useLiveAi && needsSemanticModel(excerpt, det);
 
   if (!shouldEscalateToGemini) {
     return {

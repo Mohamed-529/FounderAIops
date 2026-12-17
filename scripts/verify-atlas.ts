@@ -52,7 +52,7 @@ async function verify() {
       d.acceptanceCriteria[0].currentCount = 0;
     });
     await writer.awaitDurableCommit();
-    const token = issueSessionToken({ workspaceId, userId: 'test', email: 'test@example.org',
+    const token = issueSessionToken({ workspaceId, userId: 'usr-aarav-01', email: 'aarav@dentalops.in',
       founderName: 'Test', demoMode: false, role: 'founder' });
     const res = await fetch('http://127.0.0.1:' + addr.port + '/api/v1/decisions/DEC-01/judgment', {
       method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },

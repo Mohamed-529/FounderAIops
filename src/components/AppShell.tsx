@@ -38,7 +38,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     alerts,
     authUser,
     navigateToDecision,
-    resetDemoData,
+    logout, resetDemoData,
   } = useFounderOps();
 
   const [profileOpen, setProfileOpen] = useState(false);
@@ -67,15 +67,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   ).length;
   const hasActiveRegression = decisions.some((d) => d.status === 'REVALIDATION');
 
-  const workspaceLabel =
-    authUser?.workspaceId === 'ws-medtech-isolated-02'
-      ? 'MedTech Diagnostics'
-      : 'DentalOps · Workspace';
-  const contextLabel =
-    authUser?.workspaceId === 'ws-medtech-isolated-02'
-      ? 'Isolated tenant workspace'
-      : 'Illustrative demo scenario';
-  const founderDisplayName = authUser?.founderName || 'Aarav Mehta';
+  const dental = authUser?.workspaceId === 'ws-dental-demo-01';
+  const canReset = dental && authUser?.demoMode;
+  const founderDisplayName = authUser?.founderName || 'Founder';
+  const workspaceLabel = dental ? 'DentalOps · Workspace'
+    : authUser?.workspaceId === 'ws-medtech-isolated-02' ? 'MedTech Diagnostics'
+    : authUser?.workspaceId === 'ws-judge' ? 'Judge sandbox' : founderDisplayName + ' Workspace';
+  const contextLabel = dental || authUser?.workspaceId === 'ws-judge'
+    ? 'Illustrative demo scenario' : 'Isolated tenant workspace';
   const initials = founderDisplayName
     .split(' ')
     .map((p) => p[0])
@@ -241,7 +240,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             >
               Workspace controls
             </button>
-            <button
+            <button type="button" className="text-left px-2.5 py-2 rounded hover:bg-surface-secondary text-sm"
+              onClick={() => void logout()}>Sign out</button>
+            {canReset && (<button
               type="button"
               onClick={() => {
                 setProfileOpen(false);
@@ -251,7 +252,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             >
               <RotateCcw className="w-4 h-4 text-text-secondary" aria-hidden="true" />
               <span>Reset workspace scenario</span>
-            </button>
+            </button>)}
             <button
               type="button"
               onClick={() => {
@@ -456,7 +457,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                   with the persisted FounderOps database.
                 </p>
                 <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
+                  {canReset && (<button
                     type="button"
                     onClick={() => {
                       void resetDemoData();
@@ -465,7 +466,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                     className="px-4 py-2 bg-surface hover:bg-surface-hover border border-border rounded-lg text-[14px] font-medium text-text-primary"
                   >
                     Reset to initial scenario
-                  </button>
+                  </button>)}
                   <button
                     type="button"
                     onClick={() => setInfoModal(null)}

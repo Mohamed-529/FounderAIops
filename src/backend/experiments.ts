@@ -121,7 +121,7 @@ export function ensureRevalidationExperimentDraft(
   const criterion = decision.acceptanceCriteria.find((c) => c.id === criterionId);
   if (!criterion) return;
   const gap = Math.max(1, criterion.requiredCount - criterion.currentCount);
-  const newExpId = nextNumericId('EXP-', db.experiments.map((e) => e.id), 10);
+  const newExpId = nextNumericId('EXP-', db.experiments.filter(e => e.workspaceId === decision.workspaceId).map((e) => e.id), 10);
 
   db.experiments.unshift({
     id: newExpId,

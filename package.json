@@ -8,7 +8,7 @@
     "start": "node server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/backend/__tests__/contract.test.ts src/backend/__tests__/regression.test.ts src/backend/__tests__/phase9.test.ts src/backend/__tests__/phase10.test.ts src/backend/__tests__/phase10_closure.test.ts src/backend/__tests__/phase12_bug_hunt.test.ts src/backend/__tests__/atlas_persistence_guards.test.ts",
+    "test": "tsx --test src/backend/__tests__/contract.test.ts src/backend/__tests__/regression.test.ts src/backend/__tests__/phase9.test.ts src/backend/__tests__/phase10.test.ts src/backend/__tests__/phase10_closure.test.ts src/backend/__tests__/phase12_bug_hunt.test.ts src/backend/__tests__/atlas_persistence_guards.test.ts src/backend/__tests__/founders.test.ts",
     "test:e2e": "playwright test",
     "benchmark": "tsx src/backend/benchmark.ts",
     "clean": "rm -rf dist server.js",

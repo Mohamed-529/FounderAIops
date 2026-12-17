@@ -266,7 +266,7 @@ test('Conflicting writer invalidates the reviewed gate before founder approval p
   const server = createApiApp().listen(0, '127.0.0.1');
   try {
     await new Promise<void>(resolve => server.once('listening', resolve));
-    const token = issueSessionToken({ workspaceId, role: 'founder', userId: 'test', email: 'test@example.org',
+    const token = issueSessionToken({ workspaceId, role: 'founder', userId: 'usr-aarav-01', email: 'aarav@dentalops.in',
       founderName: 'Founder', demoMode: false });
     const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
     const res = await fetch(url + '/api/v1/decisions/DEC-01/judgment', {

@@ -1,3 +1,4 @@
+import { authenticate, judge, lookup, provisionJudge, register, registration, reserveAI, type Identity } from './founders.ts';
 import express from 'express';
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
@@ -38,7 +39,7 @@ import {
   verifySessionToken,
   WORKSPACE_USERS,
 } from './auth.ts';
-import { classifyEvidenceHybrid, classifyEvidenceText, stripMarkdownJsonFences } from './classifier.ts';
+import { needsSemanticModel, classifyEvidenceHybrid, classifyEvidenceText, stripMarkdownJsonFences } from './classifier.ts';
 import { validateProductionReadiness } from './env.ts';
 import { verifyEvidenceProvenance } from './provenance.ts';
 import {
@@ -166,17 +167,17 @@ function applyEvidenceDeltaAndCascade(
 export function createApiApp(options?: ApiAppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', process.env.FOUNDEROPS_TRUST_PROXY === '1' ? 1 : false);
   const rateLimitMax = options?.rateLimitMax ?? 120;
   const rateLimitWindowMs = options?.rateLimitWindowMs ?? 60_000;
 
-  let sseClients: Array<{ id: string; workspaceId: string; res: express.Response }> = [];
+  let sseClients: Array<{ id: string; sid: string; exp: number; workspaceId: string; res: express.Response }> = [];
 
-  function broadcastSseEvent(eventType: string, payload: Record<string, unknown>, workspaceId = 'ws-dental-demo-01') {
+  function broadcastSseEvent(eventType: string, payload: Record<string, unknown>, workspaceId: string | undefined) {
     const emit = () => {
       const data = JSON.stringify({ type: eventType, payload, timestamp: new Date().toISOString() });
       for (const client of sseClients) {
-        if (client.workspaceId === workspaceId) {
+        if (workspaceId && client.workspaceId === workspaceId && Date.now() < client.exp && !dbInstance.getDb().revokedSessions?.[client.sid]) {
           client.res.write(`data: ${data}\n\n`);
         }
       }
@@ -192,11 +193,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
   let mutationMutex: Promise<void> = Promise.resolve();
   const READ_ONLY_POST_PATHS = new Set([
     '/api/v1/auth/demo-session',
-    '/api/v1/auth/login',
     '/api/v1/monitor/simulate',
-    '/api/v1/decisions/extract',
     '/api/v1/evidence/verify',
-    '/api/v1/evidence/classify',
   ]);
   const isReadOnlyRequest = (req: express.Request): boolean => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
@@ -342,6 +340,17 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
     const principal = verification.principal;
     const currentDb = dbInstance.getDb();
+    const owner = lookup(principal.email);
+    if (principal.role !== 'founder') {
+      res.status(403).json({ error: 'Founder required.' });
+      return;
+    }
+    if (!owner || owner.userId !== principal.userId || owner.workspaceId !== principal.workspaceId ||
+        owner.role !== principal.role || !principal.sid || currentDb.revokedSessions?.[principal.sid] ||
+        (principal.demoMode && isProductionPasscodeConfigured())) {
+      res.status(401).json({ error: 'Session invalid or revoked.' });
+      return;
+    }
     const workspaceExists = currentDb.workspaces.some((w) => w.workspaceId === principal.workspaceId);
     if (!workspaceExists) {
       res.status(403).json({ error: 'Forbidden: Authenticated workspace does not exist.' });
@@ -428,40 +437,80 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     res.json({ token, user: { ...demoUser, demoMode: true } });
   });
 
-  app.post('/api/v1/auth/login', rateLimit('auth-login', Math.min(rateLimitMax, 20)), (req, res) => {
-    const parsed = AuthLoginSchema.safeParse(req.body ?? {});
+  function signedIn(res: express.Response, identity: Identity, demoMode = false) {
+    const user = { ...identity, demoMode };
+    res.json({ token: issueSessionToken(user), user });
+  }
+
+  app.post('/api/v1/auth/register', rateLimit('auth-register', Math.min(5, rateLimitMax)), async (req, res, next) => {
+    const parsed = registration.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials payload.' });
+      res.status(400).json({ error: 'Provide a name, valid email and password of 12–128 characters.' });
       return;
     }
-
-    const { email, passcode } = parsed.data;
-    const user = WORKSPACE_USERS.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!user) {
-      res.status(401).json({ error: 'Invalid workspace email or passcode.' });
-      return;
-    }
-
-    const expectedPasscode = isProductionPasscodeConfigured()
-      ? process.env.FOUNDEROPS_ADMIN_PASSCODE!
-      : 'founderops-demo';
-
-    if (!verifyPasscodeAgainstEnv(passcode, expectedPasscode)) {
-      res.status(401).json({ error: 'Invalid workspace email or passcode.' });
-      return;
-    }
-
-    const token = issueSessionToken({
-      userId: user.userId,
-      email: user.email,
-      founderName: user.founderName,
-      workspaceId: user.workspaceId,
-      role: user.role,
-      demoMode: !isProductionPasscodeConfigured(),
-    });
-
-    res.json({ token, user: { ...user, demoMode: !isProductionPasscodeConfigured() } });
+    try {
+      const identity = await register(parsed.data);
+      if (!identity) {
+        res.status(409).json({ error: 'Account unavailable. Try signing in.' });
+        return;
+      }
+      signedIn(res.status(201), identity);
+    } catch (error) { next(error); }
   });
+
+  app.post('/api/v1/auth/login', rateLimit('auth-login', Math.min(rateLimitMax, 20)), async (req, res, next) => {
+    const parsed = AuthLoginSchema.safeParse({ email: req.body?.email, passcode: req.body?.password ?? req.body?.passcode });
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid credentials payload.' });
+      return;
+    }
+    const email = parsed.data.email.toLowerCase();
+    const password = parsed.data.passcode;
+    const legacy = WORKSPACE_USERS.find(u => u.email === email);
+    try {
+      const judgeSecret = process.env.FOUNDEROPS_JUDGE_PASSCODE;
+      if (email === judge.email && judgeSecret && judgeSecret.trim().length >= 12 &&
+          judgeSecret !== process.env.FOUNDEROPS_ADMIN_PASSCODE && verifyPasscodeAgainstEnv(password, judgeSecret)) {
+        provisionJudge();
+        signedIn(res, judge);
+        return;
+      }
+      if (legacy && verifyPasscodeAgainstEnv(password, isProductionPasscodeConfigured()
+        ? process.env.FOUNDEROPS_ADMIN_PASSCODE! : 'founderops-demo')) {
+        signedIn(res, legacy, !isProductionPasscodeConfigured());
+        return;
+      }
+      const founder = legacy ? undefined : await authenticate(email, password);
+      if (founder) signedIn(res, founder);
+      else res.status(401).json({ error: 'Invalid workspace email or password.' });
+    } catch (error) { next(error); }
+  });
+
+  app.post('/api/v1/auth/logout', requireAuth, (req: AuthenticatedRequest, res) => {
+    const { sid, exp } = req.auth!;
+    dbInstance.commit(db => {
+      const active = Object.entries(db.revokedSessions ?? {}).filter(([, until]) => until > Date.now());
+      db.revokedSessions = { ...Object.fromEntries(active), [sid!]: exp };
+    });
+    for (const client of sseClients) if (client.sid === sid) client.res.end();
+    res.json({ success: true });
+  });
+
+  // Public follow-ups are charged to the experiment owner, never an asserted header.
+  async function allowAI(workspaceId: string, res: express.Response) {
+    if (!getGeminiClient()) return true;
+    try {
+      if (!reserveAI(workspaceId)) {
+        res.status(429).json({ error: 'Daily AI limit reached. Try again after midnight UTC.' });
+        return false;
+      }
+      if (dbInstance.isMongoActive()) await dbInstance.awaitDurableCommit();
+      return true;
+    } catch (err) {
+      res.status(err instanceof StaleCommitError ? 409 : 503).json({ error: 'AI reservation unavailable.' });
+      return false;
+    }
+  }
 
   app.get('/api/v1/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({ user: req.auth });
@@ -633,6 +682,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
+    if (useLiveAi && needsSemanticModel(excerpt) && !await allowAI(workspaceId, res)) return;
     const classification = await classifyEvidenceHybrid(excerpt, { useLiveAi });
     if (classification.classification === 'MALICIOUS_INJECTION') {
       res.status(400).json({
@@ -1145,7 +1195,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
 
-    const newExpId = nextNumericId('EXP-', db.experiments.map((e) => e.id), 10);
+    const newExpId = nextNumericId('EXP-', db.experiments.filter(e => e.workspaceId === workspaceId).map((e) => e.id), 10);
     const created = {
       id: newExpId,
       workspaceId,
@@ -1357,12 +1407,16 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     res.flushHeaders?.();
 
     const clientId = `client-${Date.now()}-${Math.random()}`;
-    const newClient = { id: clientId, workspaceId, res };
+    const { sid, exp } = req.auth!;
+    const expiry = setTimeout(() => res.end(), Math.max(0, exp - Date.now()));
+    expiry.unref();
+    const newClient = { id: clientId, workspaceId, sid: sid!, exp, res };
     sseClients.push(newClient);
 
     res.write(`data: ${JSON.stringify({ type: 'CONNECTED', clientId, timestamp: new Date().toISOString() })}\n\n`);
 
     req.on('close', () => {
+      clearTimeout(expiry);
       sseClients = sseClients.filter((c) => c.id !== clientId);
     });
   });
@@ -1377,6 +1431,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       }
       const { action, budget, timeline, expectedOutcome } = parsed.data;
 
+      if (!await allowAI(req.workspaceId!, res)) return;
       const ai = getGeminiClient();
       if (!ai) {
         res.status(503).json({
@@ -1523,6 +1578,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
     if (useLiveAi) {
+      if (needsSemanticModel(excerpt) && !await allowAI(req.workspaceId!, res)) return;
       const hybrid = await classifyEvidenceHybrid(excerpt, { useLiveAi: true });
       res.json(hybrid);
       return;
@@ -1674,6 +1730,14 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     const { question, answer, consentGiven, step } = parsed.data;
 
+    const authorized = getAuthorizedPublicSession(token);
+    if (!authorized.ok) {
+      res.status(authorized.statusCode).json({ error: authorized.error });
+      return;
+    }
+    if (authorized.session.status !== 'COMPLETED' && authorized.session.status !== 'WITHDRAWN' &&
+        (step ?? authorized.session.responses.length + 2) <= 3 &&
+        (consentGiven || authorized.session.consentGiven) && !await allowAI(authorized.session.workspaceId, res)) return;
     let recordResult: ReturnType<typeof recordInterviewResponse>;
     try {
       recordResult = recordInterviewResponse(token, question, answer, consentGiven);
@@ -1807,6 +1871,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       return;
     }
     const answers = check.session.responses.map(r => r.answer).join(' ');
+    if (needsSemanticModel(answers) && !await allowAI(check.session.workspaceId, res)) return;
     const precomputedClassification = await classifyEvidenceHybrid(answers, { useLiveAi: true });
     const current = dbInstance.getDb().interviewSessions[token];
     if (current?.responses.map(r => r.answer).join(' ') !== answers) {

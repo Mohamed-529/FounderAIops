@@ -57,7 +57,7 @@ async function withIsolatedServer(
   dbInstance.commit((db) => {
     db.workspaces = [
       {
-        workspaceId: 'ws-p10-isolated',
+        workspaceId: 'ws-medtech-isolated-02',
         workspaceName: 'Phase 10 Automated Closure Workspace',
         founderName: 'Priya Nair',
         isDemoScenario: false,
@@ -81,16 +81,16 @@ async function withIsolatedServer(
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const token = issueSessionToken({
-    userId: 'usr-p10',
-    email: 'priya@p10.test',
+    userId: 'usr-priya-02',
+    email: 'priya@medtech.in',
     founderName: 'Priya Nair',
-    workspaceId: 'ws-p10-isolated',
+    workspaceId: 'ws-medtech-isolated-02',
     role: 'founder',
     demoMode: false,
   });
 
   try {
-    await fn({ baseUrl, auth: { Authorization: `Bearer ${token}` }, workspaceId: 'ws-p10-isolated' });
+    await fn({ baseUrl, auth: { Authorization: `Bearer ${token}` }, workspaceId: 'ws-medtech-isolated-02' });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevPass !== undefined) process.env.FOUNDEROPS_ADMIN_PASSCODE = prevPass;

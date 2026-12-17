@@ -1,10 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  INITIAL_ACTIVITY,
-  INITIAL_DECISIONS,
-  INITIAL_EXPERIMENTS,
-} from '../data/initialData';
-import {
   AgentActivityItem,
   Decision,
   DecisionStatus,
@@ -49,7 +44,8 @@ interface FounderOpsContextValue {
   showSignInReveal: boolean;
   dismissSignInReveal: () => void;
   getAuthHeaders: (extra?: Record<string, string>) => Record<string, string>;
-  loginWithPasscode: (email: string, passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  loginWithPasscode: (email: string, passcode: string, founderName?: string) => Promise<{ ok: boolean; error?: string }>;
   refreshFromBackend: () => Promise<void>;
   navigateToDecision: (decisionId: string) => void;
   navigateToExperiment: (experimentId: string) => void;
@@ -141,9 +137,9 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
   const [isNewDecisionOpen, setIsNewDecisionOpen] = useState<boolean>(false);
 
-  const [decisions, setDecisions] = useState<Decision[]>(INITIAL_DECISIONS);
-  const [experiments, setExperiments] = useState<Experiment[]>(INITIAL_EXPERIMENTS);
-  const [activity, setActivity] = useState<AgentActivityItem[]>(INITIAL_ACTIVITY);
+  const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [experiments, setExperiments] = useState<Experiment[]>([]);
+  const [activity, setActivity] = useState<AgentActivityItem[]>([]);
   const [lastSynced, setLastSynced] = useState<string>(formatCurrentIST());
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -216,7 +212,15 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         fetch('/api/v1/audit', { headers }),
       ]);
 
+      if (authTokenRef.current !== token) return;
       if (decRes.status === 401 || expRes.status === 401) {
+        authTokenRef.current = null;
+        authUserRef.current = null;
+        setDecisions([]);
+        setActivity([]);
+        setExperiments([]);
+        setIsNewDecisionOpen(false);
+        hasPlayedRevealRef.current = false;
         setAuthToken(null);
         setAuthUser(null);
         setAuthRequired(true);
@@ -229,6 +233,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const exps = await expRes.json();
         const audits = audRes.ok ? await audRes.json() : [];
 
+        if (authTokenRef.current !== token) return;
         if (Array.isArray(decs)) {
           setDecisions(decs);
           setSelectedDecisionId((cur) => (decs.some((d: Decision) => d.id === cur) ? cur : (decs[0]?.id ?? '')));
@@ -280,7 +285,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const statusData = statusRes.ok ? await statusRes.json() : { authRequired: false };
         if (!mounted) return;
 
-        if (statusData.authRequired) {
+        if (statusData.authRequired || new URLSearchParams(location.search).has('signin')) {
           setAuthRequired(true);
           setIsLoading(false);
           return;
@@ -314,13 +319,25 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, [refreshFromBackendWithToken]);
 
+  const logout = useCallback(async () => {
+    try {
+      const response = await fetch('/api/v1/auth/logout', { method: 'POST', headers: getAuthHeaders() });
+      if (!response.ok && response.status !== 401) throw new Error();
+      window.location.replace('/?signin');
+    } catch {
+      window.alert('Sign out failed. Please retry.');
+    }
+  }, [getAuthHeaders]);
+
   const loginWithPasscode = useCallback(
-    async (email: string, passcode: string): Promise<{ ok: boolean; error?: string }> => {
+    async (email: string, passcode: string, founderName?: string): Promise<{ ok: boolean; error?: string }> => {
       try {
-        const res = await fetch('/api/v1/auth/login', {
+        const res = await fetch(founderName !== undefined ? '/api/v1/auth/register' : '/api/v1/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email.trim(), passcode }),
+          body: JSON.stringify(founderName !== undefined
+            ? { email: email.trim(), founderName, password: passcode }
+            : { email: email.trim(), passcode }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -328,6 +345,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
         authTokenRef.current = data.token;
         authUserRef.current = data.user;
+        setIsLoading(true);
         if (!hasPlayedRevealRef.current) {
           hasPlayedRevealRef.current = true;
           setActiveScreenState('overview');
@@ -707,6 +725,7 @@ export const FounderOpsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         dismissSignInReveal,
         getAuthHeaders,
         loginWithPasscode,
+        logout,
         refreshFromBackend,
         navigateToDecision,
         navigateToExperiment,

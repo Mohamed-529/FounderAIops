@@ -7,6 +7,7 @@ export interface AuthPrincipal {
   workspaceId: string;
   role: 'founder' | 'reviewer';
   demoMode: boolean;
+  sid?: string;
   exp: number;
 }
 
@@ -99,6 +100,7 @@ export function issueSessionToken(
 ): string {
   const full: AuthPrincipal = {
     ...principal,
+    sid: crypto.randomUUID(),
     exp: Date.now() + ttlMs,
   };
   const encoded = base64UrlEncode(JSON.stringify(full));

@@ -238,6 +238,9 @@ export interface StoredGraphSnapshot {
 }
 
 export interface AppDatabase {
+  founders?: import('./founders.ts').FounderAccount[];
+  revokedSessions?: Record<string, number>;
+  aiUsage?: { day: string; total: number; byWorkspace: Record<string, number> };
   workspaces: StoredWorkspace[];
   decisions: StoredDecision[];
   experiments: StoredExperiment[];
@@ -1215,11 +1218,12 @@ export class PersistentDatabase {
         // Backfill any unpersisted inline audit/snapshot documents into their dedicated collections
         await this.persistCollectionsBatch(client, targetDbName, this.data.auditEvents, this.data.graphSnapshots);
         if (typeof existing.revision !== 'number') {
-          await col.updateOne(
-            { _id: 'primary' },
-            { $set: { revision: this.mongoRevision, state: this.data } },
+          const migration = await col.updateOne(
+            { _id: 'primary', revision: { $exists: false } },
+            { $set: { revision: this.mongoRevision } },
             { writeConcern: { w: 'majority' } }
           );
+          if (!migration.matchedCount) throw new StaleCommitError();
         }
 
         this.lastDurableSnapshot = structuredClone(this.data);
@@ -1230,12 +1234,12 @@ export class PersistentDatabase {
         ensureAuditChain(this.data);
         this.enforceBsonSizeEnvelope(this.data, 1);
         const persistedAt = new Date().toISOString();
-        await this.persistCollectionsBatch(client, targetDbName, this.data.auditEvents, this.data.graphSnapshots);
-        await col.replaceOne(
-          { _id: 'primary' },
-          { revision: 1, state: this.data, updatedAt: persistedAt },
-          { upsert: true, ignoreUndefined: true, writeConcern: { w: 'majority' } }
+        // Never replace an existing primary if two instances start concurrently.
+        await col.insertOne(
+          { _id: 'primary', revision: 1, state: this.data, updatedAt: persistedAt },
+          { ignoreUndefined: true, writeConcern: { w: 'majority' } }
         );
+        await this.persistCollectionsBatch(client, targetDbName, this.data.auditEvents, this.data.graphSnapshots);
         this.mongoRevision = 1;
         this.mongoLoadedFromAtlas = false;
         this.mongoLastPersistedAt = persistedAt;
@@ -1344,6 +1348,9 @@ export class PersistentDatabase {
     }
     return captureGraphs(ensureAuditChain({
       workspaces,
+      founders: parsed.founders ?? [],
+      revokedSessions: parsed.revokedSessions ?? {},
+      aiUsage: parsed.aiUsage,
       decisions: Array.isArray(parsed.decisions) ? parsed.decisions : defaults.decisions,
       experiments: Array.isArray(parsed.experiments) ? parsed.experiments : defaults.experiments,
       interviewSessions:
@@ -1387,7 +1394,7 @@ export class PersistentDatabase {
         fs.mkdirSync(dir, { recursive: true });
       }
       const tmpFile = `${this.storeFile}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf-8');
+      fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), { encoding: 'utf-8', mode: 0o600 });
       fs.renameSync(tmpFile, this.storeFile);
     } catch (err) {
       console.error('Failed to persist local database store:', err);
@@ -1471,10 +1478,9 @@ export class PersistentDatabase {
             throw new StaleCommitError();
           }
           if (!latest) {
-            await col.replaceOne(
-              { _id: 'primary' },
-              { revision: 1, state: candidateState, updatedAt: persistedAt },
-              { upsert: true, ignoreUndefined: true, writeConcern: { w: 'majority' } }
+            await col.insertOne(
+              { _id: 'primary', revision: 1, state: candidateState, updatedAt: persistedAt },
+              { ignoreUndefined: true, writeConcern: { w: 'majority' } }
             );
             await this.persistCollectionsBatch(
               client,
