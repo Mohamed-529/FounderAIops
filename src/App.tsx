@@ -11,6 +11,7 @@ import { AppShell } from './components/AppShell';
 import { NewDecisionDrawer } from './components/NewDecisionDrawer';
 import { InteractionGlowSystem } from './components/InteractionGlowSystem';
 import { PostSignInStampReveal } from './components/PostSignInStampReveal';
+import { BrandLogo } from './components/BrandLogo';
 import { CommandCenterView } from './views/CommandCenterView';
 import { PublicCustomerInterviewView } from './views/PublicCustomerInterviewView';
 
@@ -63,9 +64,12 @@ function WorkspaceSignInGate() {
         className="w-full max-w-md bg-surface border border-border rounded-xl p-7 shadow-sm flex flex-col gap-5"
       >
         <div>
-          <span className="font-mono text-[12px] font-semibold text-primary uppercase tracking-[0.06em]">
-            FounderOps Workspace Auth
-          </span>
+          <div className="flex items-center gap-2.5">
+            <BrandLogo className="h-8 w-auto" />
+            <span className="font-mono text-[12px] font-semibold text-primary uppercase tracking-[0.06em]">
+              FounderOps Workspace Auth
+            </span>
+          </div>
           <h1 className="font-headline text-[28px] leading-[1.2] tracking-[-0.02em] font-bold text-text-primary mt-1.5">
             {registering ? 'Create your workspace' : 'Sign in to workspace'}
           </h1>

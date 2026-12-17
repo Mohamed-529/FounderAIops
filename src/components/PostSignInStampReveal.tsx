@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ShieldCheck } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 interface CapabilityStamp {
   id: string;
@@ -158,12 +159,7 @@ const DraftingSheetContent: React.FC<{ reducedMotion: boolean }> = ({ reducedMot
       {/* Top Architectural Header */}
       <div className="relative z-10 px-5 sm:px-11 pt-4 sm:pt-9 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <svg className="w-8 h-8 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="6" fill="#0F172A" />
-            <rect x="6" y="7" width="16" height="3.2" rx="1.2" fill="#FFFFFF" />
-            <rect x="6" y="12.4" width="11" height="3.2" rx="1.2" fill="#A5B4FC" />
-            <rect x="6" y="17.8" width="16" height="3.2" rx="1.2" fill="#4F46E5" />
-          </svg>
+          <BrandLogo className="h-9 w-auto" />
           <div>
             <span className="block font-headline text-[18px] font-bold tracking-[-0.02em] text-[#0F172A] leading-tight">
               FounderOps

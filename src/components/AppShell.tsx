@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useFounderOps } from '../context/FounderOpsContext';
+import { BrandLogo } from './BrandLogo';
 import { ScreenView } from '../types';
 import { CommandPalette } from './CommandPalette';
 
@@ -135,12 +136,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <div>
         <div className="h-14 px-3 flex items-center gap-2.5 border-b border-border overflow-hidden">
           <div className="w-10 h-10 flex items-center justify-center shrink-0">
-            <svg className="w-7 h-7 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-              <rect width="28" height="28" rx="6" fill="#0F172A" />
-              <rect x="6" y="7" width="16" height="3.2" rx="1.2" fill="#FFFFFF" />
-              <rect x="6" y="12.4" width="11" height="3.2" rx="1.2" fill="#A5B4FC" />
-              <rect x="6" y="17.8" width="16" height="3.2" rx="1.2" fill="#4F46E5" />
-            </svg>
+            <BrandLogo className="h-8 w-auto" />
           </div>
           <div
             className={`min-w-0 transition-opacity duration-200 ease-out motion-reduce:transition-none ${
