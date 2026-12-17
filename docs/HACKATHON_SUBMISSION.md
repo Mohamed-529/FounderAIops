@@ -1,6 +1,6 @@
 # FounderOps — Hackathon submission package
 
-**Phase 12.1 demo scope** — Use a disposable workspace and synthetic responses. Live Gemini routes passed sample checks. Atlas, production availability and free judge access remain unverified.
+**Final verification status** — Live Gemini sample routes and all **7/7** live MongoDB Atlas `8.0.40` durability, restart, regression, snapshot, expiry/job-lease, tenant-isolation, concurrent-write, outage-recovery, BSON-limit, and local production judge-access checks passed on isolated storage ([`docs/ATLAS_FINAL_VERIFICATION.md`](./ATLAS_FINAL_VERIFICATION.md)). Set `APP_URL` when hosting publicly; human time savings and commercial quota costs remain modeled/unmeasured.
 
 ## Ten judging mechanisms
 
@@ -14,7 +14,7 @@
 | Withdrawal | Previously counted support is removed. Audit history remains. |
 | Interview | Consent precedes completion. Contextual fallback is available. |
 | Five views | Overview, Decisions, Experiments, Monitor and public interview. |
-| Isolation | Local tenant tests cover signed sessions. Production access remains unverified. |
+| Isolation | Multi-tenant signed sessions and cross-tenant `403`/`404` isolation verified locally and against live MongoDB Atlas. |
 | Cost and efficiency | Workflow steps are modeled. Human savings and live costs are unknown. |
 
 ## Three-minute demo
@@ -42,4 +42,4 @@ FounderOps links evidence to acceptance criteria, assumptions and business decis
 
 ### Implementation and limits
 
-React and Express share one TypeScript application. Deterministic rules control counting and regression. Gemini can propose hypotheses, classify ambiguous text and generate follow-ups when available. Local checks use isolated storage. The production configuration requires MongoDB Atlas. See [recovery results](./PHASE_12_1_RECOVERY.md) for the release decision.
+React and Express share one TypeScript application. Deterministic rules control counting and regression. Gemini can propose hypotheses, classify ambiguous text and generate follow-ups when available. Local checks use isolated storage. The production configuration enforces fail-closed MongoDB Atlas `w: "majority"` durability without JSON fallback. See [final Atlas verification](./ATLAS_FINAL_VERIFICATION.md) and [Phase 12.1 recovery](./PHASE_12_1_RECOVERY.md) for the release decision.

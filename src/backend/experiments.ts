@@ -224,7 +224,7 @@ export function abandonInterviewSession(token: string): { success: boolean; erro
       target.status = 'ABANDONED';
     }
     db.auditEvents.unshift({
-      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       workspaceId: session.workspaceId,
       action: 'PUBLIC_INTERVIEW_ABANDONED',
       meta: `Participant exited interview early for ${session.experimentId} (0 pilot commitments counted)`,
@@ -415,7 +415,7 @@ export function completeInterviewSession(
     }
 
     db.auditEvents.unshift({
-      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       workspaceId: dec.workspaceId,
       action: 'PUBLIC_INTERVIEW_COMPLETED',
       meta: `Participant completed interview for ${exp.id} (${participantLabel}) [${classification.classification}]`,
@@ -493,7 +493,7 @@ export function withdrawParticipantSession(token: string): { success: boolean; e
     }
 
     db.auditEvents.unshift({
-      id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
       workspaceId: dec.workspaceId,
       action: 'PARTICIPANT_WITHDRAWN',
       meta: `Participant withdrew session for ${exp.id}`,

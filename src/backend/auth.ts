@@ -10,11 +10,16 @@ export interface AuthPrincipal {
   exp: number;
 }
 
-// Signing key comes from env when provided, or an ephemeral CSPRNG secret per process
-const SIGNING_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-    ? process.env.SESSION_SECRET
-    : crypto.randomBytes(32).toString('hex');
+// Ephemeral fallback CSPRNG secret per process when SESSION_SECRET is unset in dev/test
+const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getSigningSecret(): string {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    return envSecret;
+  }
+  return EPHEMERAL_FALLBACK_SECRET;
+}
 
 const DEFAULT_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -58,7 +63,7 @@ function base64UrlDecode(input: string): string {
 
 function signPayload(encodedPayload: string): string {
   return base64UrlEncode(
-    crypto.createHmac('sha256', SIGNING_SECRET).update(encodedPayload).digest()
+    crypto.createHmac('sha256', getSigningSecret()).update(encodedPayload).digest()
   );
 }
 

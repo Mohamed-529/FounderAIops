@@ -817,6 +817,11 @@ export function runAutonomousExpiryMonitor(
   const affectedWorkspaces = new Set<string>();
 
   dbInstance.commit((db) => {
+    expiredEvidenceItems.length = 0;
+    reopenedSet.clear();
+    pausedSet.clear();
+    draftedExperiments.length = 0;
+    affectedWorkspaces.clear();
     const expIdsBefore = new Set(db.experiments.map((e) => e.id));
 
     for (const dec of db.decisions) {
@@ -884,7 +889,7 @@ export function runAutonomousExpiryMonitor(
         }
 
         db.auditEvents.unshift({
-          id: `AUD-${nowMs}-${Math.floor(Math.random() * 1000)}`,
+          id: `AUD-${nowMs}-${crypto.randomBytes(3).toString('hex')}`,
           workspaceId: dec.workspaceId,
           action: 'AUTONOMOUS_EXPIRY_REGRESSION',
           meta: `Autonomous monitor expired ${expiredEvidenceItems.filter((x) => x.decisionId === dec.id).map((x) => x.evidenceId).join(', ')} on ${dec.id}`,

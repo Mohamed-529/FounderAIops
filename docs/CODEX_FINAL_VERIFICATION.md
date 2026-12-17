@@ -1,5 +1,9 @@
 # FounderOps independent verification
 
+## Final Atlas verification update
+
+**GO for hackathon submission and single-deployment production demo backed by MongoDB Atlas.** [Live Atlas verification](ATLAS_FINAL_VERIFICATION.md) completed all 7 previously blocked Atlas checks (`7/7 PASS`) on isolated database `founderops_atlas_verify_20261217` against live MongoDB Atlas `8.0.40` without modifying existing databases: TLS 1.3 + SCRAM authentication, `NODE_ENV=production` readiness, majority-acknowledged (`w: "majority"`) writes, full restart reload with zero JSON fallback, explicit founder approval + stale `409` + withdrawal cascade, canonical SHA-256 historical snapshots + autonomous expiry + expired-lease crash recovery, per-workspace SHA-256 audit hash chains + multi-tenant isolation + concurrent multi-writer `revision` CAS + outage rollback/reconnect recovery, 16 MB BSON guard + adaptive snapshot archival, and headless Chromium production judge & public `/i/:token` verification. Automated tests reached **66/66** and Chromium E2E passed **15/15**. Set `APP_URL` when hosting publicly and provision per-user credentials before multi-customer commercial use.
+
 ## Phase 12.1 update
 
 **NO-GO for live release. GO for an isolated local demonstration.** [Recovery results](PHASE_12_1_RECOVERY.md) supersede the original audit below. The founder gate now requires an authenticated approval of the current version. A browser check observed 4/4 PASS with NEEDS REVIEW followed by APPROVED only after the founder clicked. Recorded revisions replay after restart. Legacy summaries cannot be reconstructed. A bounded queue consumer handles expiry. Contradictions reopen affected decisions. The public interview landmark check passed.

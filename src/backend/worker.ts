@@ -27,9 +27,10 @@ export async function runWorkerTick(now = Date.now()): Promise<number> {
     for (const candidate of batch) {
       const job = dbInstance.claimNextJob(candidate.workspaceId, 30_000, candidate.id);
       if (!job) continue;
-      processed++;
       await dbInstance.flushMongo();
-      if (job.status !== 'RUNNING' || Date.parse(job.leaseExpiresAt!) <= Date.now()) continue;
+      const activeJob = dbInstance.getDb().jobs.find(j => j.id === job.id);
+      if (!activeJob || activeJob.status !== 'RUNNING' || Date.parse(activeJob.leaseExpiresAt!) <= Date.now()) continue;
+      processed++;
       try {
         if (job.jobType !== 'EXPIRY') throw new Error('Unsupported job type');
         const result = runAutonomousExpiryMonitor(job.workspaceId, now);

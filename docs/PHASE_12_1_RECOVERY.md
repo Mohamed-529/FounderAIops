@@ -1,6 +1,8 @@
 # FounderOps Phase 12.1 recovery
 
-**Verdict — NO-GO for live release. GO for a local demo with synthetic data.** Baseline [0f2c9c0](https://github.com/Mohamed-529/FounderAIops/commit/0f2c9c0). This was a targeted recovery, with no new phase or full audit.
+> **Final Atlas Verification Update (2026-12-17)**: Live MongoDB Atlas `8.0.40` verification subsequently passed **7/7** checks on isolated database `founderops_atlas_verify_20261217` after fixing database name resolution (`MONGODB_DB_NAME` / URI path), production no-JSON-fallback loading, `w: "majority"` HTTP write durability + outage rollback/reconnect, optimistic `revision` CAS across concurrent writers, MongoDB 8.0 `$setOnInsert` canonical snapshot hashing, append-only per-workspace SHA-256 `audit_events` & `graph_snapshots` collections, and adaptive BSON compaction (`413` overflow guard). Automated tests now pass **66/66** and Chromium E2E **15/15**. Verdict upgraded to **GO for hackathon submission and production Atlas demo** — see [`docs/ATLAS_FINAL_VERIFICATION.md`](./ATLAS_FINAL_VERIFICATION.md). The historical Phase 12.1 notes below remain preserved as recorded at `debb6b6`.
+
+**Verdict (at Phase 12.1) — NO-GO for live release. GO for a local demo with synthetic data.** Baseline [0f2c9c0](https://github.com/Mohamed-529/FounderAIops/commit/0f2c9c0). This was a targeted recovery, with no new phase or full audit.
 
 ## What changed
 

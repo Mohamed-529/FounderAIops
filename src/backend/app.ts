@@ -23,7 +23,10 @@ import {
   type AppDatabase,
   computeDecisionVersionHash,
   dbInstance,
+  DocumentSizeLimitError,
+  redactMongoSecrets,
   type StoredDecision,
+  verifyAuditChain,
 } from './persistence.ts';
 import {
   type AuthPrincipal,
@@ -164,13 +167,96 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
   let sseClients: Array<{ id: string; workspaceId: string; res: express.Response }> = [];
 
   function broadcastSseEvent(eventType: string, payload: Record<string, unknown>, workspaceId = 'ws-dental-demo-01') {
-    const data = JSON.stringify({ type: eventType, payload, timestamp: new Date().toISOString() });
-    for (const client of sseClients) {
-      if (client.workspaceId === workspaceId) {
-        client.res.write(`data: ${data}\n\n`);
+    const emit = () => {
+      const data = JSON.stringify({ type: eventType, payload, timestamp: new Date().toISOString() });
+      for (const client of sseClients) {
+        if (client.workspaceId === workspaceId) {
+          client.res.write(`data: ${data}\n\n`);
+        }
       }
+    };
+    if (dbInstance.isMongoActive()) {
+      void dbInstance.awaitDurableCommit().then(emit, () => {});
+      return;
     }
+    emit();
   }
+
+  // Per-instance write serialization & acknowledged durability barrier when MongoDB Atlas is active
+  let mutationMutex: Promise<void> = Promise.resolve();
+  const READ_ONLY_POST_PATHS = new Set([
+    '/api/v1/auth/demo-session',
+    '/api/v1/auth/login',
+    '/api/v1/monitor/simulate',
+    '/api/v1/decisions/extract',
+    '/api/v1/evidence/verify',
+    '/api/v1/evidence/classify',
+  ]);
+  const isReadOnlyRequest = (req: express.Request): boolean => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true;
+    if (READ_ONLY_POST_PATHS.has(req.path) || req.path.endsWith('/falsify')) return true;
+    return false;
+  };
+
+  app.use((req, res, next) => {
+    const startCommitGen = dbInstance.getCommitGeneration();
+    let releaseLock: (() => void) | null = null;
+    const releaseOnce = () => {
+      if (releaseLock) {
+        const fn = releaseLock;
+        releaseLock = null;
+        fn();
+      }
+    };
+    (res.locals as Record<string, unknown>).releaseMutationLock = releaseOnce;
+
+    const rawJson = res.json.bind(res);
+    let handlingPersistenceError = false;
+    res.json = ((body?: unknown) => {
+      const committedDuringReq = dbInstance.getCommitGeneration() !== startCommitGen;
+      if (!handlingPersistenceError && dbInstance.isMongoActive() && committedDuringReq) {
+        void dbInstance
+          .awaitDurableCommit()
+          .then(() => {
+            releaseOnce();
+            rawJson(body);
+          })
+          .catch((err: unknown) => {
+            handlingPersistenceError = true;
+            releaseOnce();
+            if (err instanceof DocumentSizeLimitError) {
+              res.status(413);
+              rawJson({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+              return;
+            }
+            res.status(503);
+            rawJson({
+              error: 'DATABASE_WRITE_FAILED: Persistence to MongoDB Atlas failed; state rolled back.',
+              detail: redactMongoSecrets(err),
+            });
+          });
+        return res;
+      }
+      releaseOnce();
+      return rawJson(body);
+    }) as typeof res.json;
+
+    res.on('finish', releaseOnce);
+    res.on('close', releaseOnce);
+
+    if (dbInstance.isMongoActive() && !isReadOnlyRequest(req)) {
+      const prev = mutationMutex;
+      let unlock!: () => void;
+      mutationMutex = new Promise<void>((resolve) => {
+        unlock = resolve;
+      });
+      releaseLock = unlock;
+      void prev.then(() => next());
+      return;
+    }
+
+    next();
+  });
 
   // Defense-in-depth HTTP response headers (iframe-compatible: no X-Frame-Options)
   app.use((_req, res, next) => {
@@ -481,7 +567,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     dbInstance.commit((d) => {
       d.decisions.unshift(stored);
       d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         action: 'DECISION_CREATED',
         meta: `Created commitment ${stored.id}: ${stored.shortTitle}`,
@@ -543,8 +629,15 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
 
     const evidenceId = id || `EV-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const latestDecision = dbInstance
+      .getDb()
+      .decisions.find((item) => item.id === decisionId && item.workspaceId === workspaceId);
+    if (!latestDecision) {
+      res.status(404).json({ error: 'Decision not found.' });
+      return;
+    }
     // Check after asynchronous verification so concurrent submissions cannot reuse an ID.
-    if (currentDecision.evidence.some(ev => ev.id === evidenceId)) {
+    if (latestDecision.evidence.some((ev) => ev.id === evidenceId)) {
       res.status(409).json({ error: 'Evidence ID already exists on this decision.' });
       return;
     }
@@ -554,8 +647,9 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const versionHash = crypto.createHash('sha256').update(`${evidenceId}:${storedStatus}:${excerpt}`).digest('hex');
 
     let nextDecisionHash = '';
-    let decisionStatusAfter = currentDecision.status;
-    dbInstance.commit((d) => {
+    let decisionStatusAfter = latestDecision.status;
+    try {
+      dbInstance.commit((d) => {
       const dec = d.decisions.find((item) => item.id === decisionId && item.workspaceId === workspaceId);
       if (!dec) return;
 
@@ -591,15 +685,22 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
       nextDecisionHash = computeDecisionVersionHash(dec);
       decisionStatusAfter = dec.status;
-      d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        workspaceId,
-        action: 'EVIDENCE_INGESTED',
-        meta: `Ingested ${evidenceId} on ${decisionId} [${classification.classification}, source=${classification.source}]`,
-        timestamp: new Date().toISOString(),
-        actor: actorName,
+        d.auditEvents.unshift({
+          id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          workspaceId,
+          action: 'EVIDENCE_INGESTED',
+          meta: `Ingested ${evidenceId} on ${decisionId} [${classification.classification}, source=${classification.source}]`,
+          timestamp: new Date().toISOString(),
+          actor: actorName,
+        });
       });
-    });
+    } catch (err: unknown) {
+      if (err instanceof DocumentSizeLimitError) {
+        res.status(413).json({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+        return;
+      }
+      throw err;
+    }
 
     broadcastSseEvent('EVIDENCE_INGESTED', { decisionId, evidenceId, status: storedStatus }, workspaceId);
     res.status(201).json({
@@ -696,7 +797,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
         nextVersionHash = computeDecisionVersionHash(dec);
         d.auditEvents.unshift({
-          id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
           workspaceId,
           action: 'EVIDENCE_RECLASSIFIED',
           meta: `Reclassified ${evidenceId} on ${id} to ${newStatus}`,
@@ -764,7 +865,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         nextVersionHash = computeDecisionVersionHash(dec);
 
         d.auditEvents.unshift({
-          id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
           workspaceId,
           action: 'EVIDENCE_CHALLENGED',
           meta: `Recorded challenge on ${evidenceId} (${id}): ${note.slice(0, 80)}`,
@@ -848,7 +949,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         nextVersionHash = computeDecisionVersionHash(dec);
 
         d.auditEvents.unshift({
-          id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
           workspaceId,
           action: 'EVIDENCE_ACCEPTANCE_UPDATED',
           meta: `Marked ${evidenceId} on ${id} as ${nextAccepted ? 'accepted' : 'unaccepted'}`,
@@ -982,7 +1083,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         .digest('hex');
 
       d.approvalSnapshots.push({
-        id: `SNAP-${Date.now()}`,
+        id: `SNAP-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         decisionId: id,
         snapshotHash,
@@ -992,7 +1093,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
 
       const responseBody = { success: true, actionType, decisionId: id, status: dec.status, snapshotHash, versionHash: nextVersionHash };
       d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         action: 'FOUNDER_JUDGMENT_RECORDED',
         meta: `${dec.judgmentRecord.action} on ${id}`,
@@ -1057,7 +1158,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     dbInstance.commit((d) => {
       d.experiments.unshift(created);
       d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         action: 'EXPERIMENT_DRAFTED',
         meta: `Drafted ${newExpId} for ${input.linkedDecisionId} (${input.linkedCriterionId}) — awaiting founder approval`,
@@ -1074,6 +1175,19 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const currentDb = dbInstance.getDb();
     const wsAudits = currentDb.auditEvents.filter((a) => a.workspaceId === req.workspaceId);
     res.json(wsAudits);
+  });
+
+  app.get('/api/v1/audit/verify', requireAuth, (req: AuthenticatedRequest, res) => {
+    const currentDb = dbInstance.getDb();
+    const workspaceId = req.workspaceId!;
+    const verification = verifyAuditChain(currentDb.auditEvents, workspaceId, currentDb.auditChainAnchors);
+    const head = currentDb.auditEvents.find((a) => a.workspaceId === workspaceId);
+    res.json({
+      workspaceId,
+      ...verification,
+      headEntryHash: head?.entryHash ?? null,
+      headSeq: head?.seq ?? 0,
+    });
   });
 
   app.get('/api/v1/jobs', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -1194,7 +1308,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       nextDecisionStatus = dec.status;
 
       d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         action: 'DISAGREEMENT_RESOLVED',
         meta: `Adjudicated ${evidenceId} on ${decisionId} as ${resolution}: ${reason.slice(0, 120)}`,
@@ -1483,7 +1597,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         target.activeToken = token;
       }
       d.approvalSnapshots.push({
-        id: `SNAP-${Date.now()}`,
+        id: `SNAP-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         decisionId: exp.linkedDecisionId,
         snapshotHash: snapshotVersion,
@@ -1491,7 +1605,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         timestamp: new Date().toISOString(),
       });
       d.auditEvents.unshift({
-        id: `AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        id: `AUD-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
         workspaceId,
         action: 'EXPERIMENT_LAUNCHED',
         meta: `Launched ${expId} under version ${snapshotVersion} by ${approvedActor}`,
@@ -1544,10 +1658,38 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     const { question, answer, consentGiven, step } = parsed.data;
 
-    const recordResult = recordInterviewResponse(token, question, answer, consentGiven);
+    let recordResult: ReturnType<typeof recordInterviewResponse>;
+    try {
+      recordResult = recordInterviewResponse(token, question, answer, consentGiven);
+    } catch (err: unknown) {
+      if (err instanceof DocumentSizeLimitError) {
+        res.status(413).json({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+        return;
+      }
+      throw err;
+    }
     if (!recordResult.success) {
       res.status(recordResult.statusCode ?? 400).json({ error: recordResult.error });
       return;
+    }
+    if (dbInstance.isMongoActive()) {
+      try {
+        await dbInstance.awaitDurableCommit();
+      } catch (err: unknown) {
+        const releaseFn = (res.locals as { releaseMutationLock?: () => void }).releaseMutationLock;
+        releaseFn?.();
+        if (err instanceof DocumentSizeLimitError) {
+          res.status(413).json({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+          return;
+        }
+        res.status(503).json({
+          error: 'DATABASE_WRITE_FAILED: Persistence to MongoDB Atlas failed; state rolled back.',
+          detail: redactMongoSecrets(err),
+        });
+        return;
+      }
+      const releaseFn = (res.locals as { releaseMutationLock?: () => void }).releaseMutationLock;
+      releaseFn?.();
     }
 
     const ai = getGeminiClient();
@@ -1651,7 +1793,16 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
           )
         : undefined;
 
-    const result = completeInterviewSession(token, participantLabel, precomputedClassification);
+    let result: ReturnType<typeof completeInterviewSession>;
+    try {
+      result = completeInterviewSession(token, participantLabel, precomputedClassification);
+    } catch (err: unknown) {
+      if (err instanceof DocumentSizeLimitError) {
+        res.status(413).json({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+        return;
+      }
+      throw err;
+    }
     if (!result.success) {
       res.status(result.statusCode ?? 400).json({ error: result.error });
       return;
@@ -1676,6 +1827,23 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     broadcastSseEvent('PARTICIPANT_WITHDRAWN', { token }, sessionBefore?.workspaceId);
     res.json({ success: true, status: 'WITHDRAWN' });
+  });
+
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err instanceof DocumentSizeLimitError) {
+      res.status(413).json({ error: err.message, byteLength: err.byteLength, limitBytes: err.limitBytes });
+      return;
+    }
+    const maybeHttpErr = err as { status?: number; statusCode?: number; type?: string };
+    if (maybeHttpErr?.status === 413 || maybeHttpErr?.statusCode === 413 || maybeHttpErr?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'PAYLOAD_TOO_LARGE: Request body exceeds 64KB HTTP JSON limit.' });
+      return;
+    }
+    next(err);
   });
 
   return app;

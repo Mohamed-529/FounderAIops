@@ -1,7 +1,81 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { MongoClient } from 'mongodb';
+import { BSON, MongoClient } from 'mongodb';
+
+export const MAX_MONGO_BSON_BYTES = 16 * 1024 * 1024; // 16,777,216 bytes MongoDB hard limit
+export const SAFE_APP_STATE_BSON_LIMIT = 15_500_000;
+export const INLINE_HISTORY_COMPACT_BSON_THRESHOLD = 8_000_000;
+
+export class DocumentSizeLimitError extends Error {
+  public readonly statusCode = 413;
+  public readonly byteLength: number;
+  public readonly limitBytes: number;
+
+  constructor(byteLength: number, limitBytes: number) {
+    super(
+      `DOCUMENT_SIZE_LIMIT_EXCEEDED: State payload (${byteLength} bytes) exceeds safe BSON document limit (${limitBytes} bytes).`
+    );
+    this.name = 'DocumentSizeLimitError';
+    this.byteLength = byteLength;
+    this.limitBytes = limitBytes;
+  }
+}
+
+export function isJsonFallbackDisabled(): boolean {
+  const flag = process.env.FOUNDEROPS_DISABLE_JSON_FALLBACK?.trim().toLowerCase();
+  return process.env.NODE_ENV === 'production' || flag === '1' || flag === 'true';
+}
+
+export function redactMongoSecrets(input: unknown): string {
+  const raw = input instanceof Error ? input.message : String(input ?? 'MongoDB error');
+  return raw
+    .replace(/mongodb(?:\+srv)?:\/\/[^\s"']+/gi, '[REDACTED_MONGODB_URI]')
+    .replace(/\/\/[^:/@\s]+:[^@\s]+@/g, '//[REDACTED_CREDENTIALS]@');
+}
+
+export function resolveMongoDbName(
+  uri = process.env.MONGODB_URI,
+  explicitDbName = process.env.MONGODB_DB_NAME
+): string {
+  const validateName = (candidate: string): string => {
+    if (!candidate || Buffer.byteLength(candidate, 'utf8') > 63 || /[\/\\. "$*\0<>:|?]/.test(candidate)) {
+      throw new Error(`Invalid MongoDB database name: "${candidate}"`);
+    }
+    return candidate;
+  };
+
+  const explicit = explicitDbName?.trim();
+  if (explicit) {
+    return validateName(explicit);
+  }
+
+  const trimmedUri = uri?.trim();
+  if (trimmedUri) {
+    const match = trimmedUri.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/i);
+    if (match?.[1]) {
+      const decoded = decodeURIComponent(match[1]).trim().replace(/\/+$/, '');
+      if (decoded) {
+        return validateName(decoded);
+      }
+    }
+  }
+
+  return 'founderops';
+}
+
+function getEffectiveAppStateBsonLimit(): number {
+  const envCap = Number(process.env.FOUNDEROPS_MAX_BSON_BYTES);
+  if (Number.isFinite(envCap) && envCap >= 32_768 && envCap <= SAFE_APP_STATE_BSON_LIMIT) {
+    return Math.floor(envCap);
+  }
+  return SAFE_APP_STATE_BSON_LIMIT;
+}
+
+function getEffectiveCompactThreshold(): number {
+  const limit = getEffectiveAppStateBsonLimit();
+  return Math.min(INLINE_HISTORY_COMPACT_BSON_THRESHOLD, Math.floor(limit * 0.6));
+}
 
 function resolveDefaultStoreFile(): string {
   if (process.env.FOUNDEROPS_STORE_PATH) {
@@ -122,6 +196,9 @@ export interface StoredAuditEvent {
   actor: string;
   idempotencyKey?: string;
   responseSnapshot?: Record<string, any>;
+  seq?: number;
+  prevHash?: string;
+  entryHash?: string;
 }
 
 export interface StoredJob {
@@ -170,6 +247,7 @@ export interface AppDatabase {
     timestamp: string;
   }>;
   graphSnapshots: StoredGraphSnapshot[];
+  auditChainAnchors?: Record<string, { baseSeq: number; basePrevHash: string }>;
 }
 
 export interface StorageStatus {
@@ -178,6 +256,10 @@ export interface StorageStatus {
   mongoConnected: boolean;
   mongoError: string | null;
   storePath: string;
+  mongoDbName?: string;
+  mongoRevision?: number;
+  bsonStateBytes?: number;
+  jsonFallbackDisabled?: boolean;
   mongoIndexesVerified?: boolean;
   mongoLoadedFromAtlas?: boolean;
   mongoLastPersistedAt?: string | null;
@@ -200,8 +282,184 @@ function digest(value: unknown): string {
 }
 
 export function verifySnapshot(snapshot: StoredGraphSnapshot): boolean {
+  if (!snapshot.decisions) return false;
   const { hash, ...payload } = snapshot;
-  return !!snapshot.decisions && hash === digest(payload) && snapshot.stateHash === digest(snapshot.decisions);
+  const canonicalPayload = {
+    id: payload.id,
+    workspaceId: payload.workspaceId,
+    version: payload.version,
+    timestamp: payload.timestamp,
+    description: payload.description,
+    decisions: payload.decisions,
+    stateHash: payload.stateHash,
+    decisionVersions: payload.decisionVersions,
+    affectedDecisions: payload.affectedDecisions,
+    unaffectedDecisions: payload.unaffectedDecisions,
+  };
+  if (Object.keys(payload).length !== Object.keys(canonicalPayload).length) return false;
+  return (
+    (hash === digest(payload) || hash === digest(canonicalPayload)) &&
+    snapshot.stateHash === digest(snapshot.decisions)
+  );
+}
+
+export function computeAuditEntryHash(event: {
+  seq: number;
+  prevHash: string;
+  id: string;
+  workspaceId: string;
+  action: string;
+  meta: string;
+  timestamp: string;
+  actor: string;
+  idempotencyKey?: string;
+}): string {
+  return digest({
+    seq: event.seq,
+    prevHash: event.prevHash,
+    id: event.id,
+    workspaceId: event.workspaceId,
+    action: event.action,
+    meta: event.meta,
+    timestamp: event.timestamp,
+    actor: event.actor,
+    idempotencyKey: event.idempotencyKey ?? null,
+  });
+}
+
+export function ensureAuditChain(db: AppDatabase): AppDatabase {
+  const seenIds = new Set<string>();
+  // Walk oldest to newest so already-committed IDs win and new colliding IDs get unique suffixes
+  for (let i = db.auditEvents.length - 1; i >= 0; i--) {
+    const ev = db.auditEvents[i]!;
+    if (seenIds.has(ev.id)) {
+      if (!ev.entryHash) {
+        ev.id = `${ev.id}-${crypto.randomBytes(3).toString('hex')}`;
+      }
+    }
+    seenIds.add(ev.id);
+  }
+
+  const anchors = db.auditChainAnchors ?? {};
+  const stateByWs = new Map<string, { seq: number; prevHash: string }>();
+
+  for (let i = db.auditEvents.length - 1; i >= 0; i--) {
+    const ev = db.auditEvents[i]!;
+    let tracker = stateByWs.get(ev.workspaceId);
+    if (!tracker) {
+      const anchor = anchors[ev.workspaceId];
+      tracker = {
+        seq: anchor?.baseSeq ?? 0,
+        prevHash: anchor?.basePrevHash ?? `GENESIS:${ev.workspaceId}`,
+      };
+      stateByWs.set(ev.workspaceId, tracker);
+    }
+
+    if (typeof ev.seq === 'number' && ev.prevHash && ev.entryHash) {
+      tracker.seq = ev.seq;
+      tracker.prevHash = ev.entryHash;
+      continue;
+    }
+
+    const nextSeq = tracker.seq + 1;
+    const prevHash = tracker.prevHash;
+    ev.seq = nextSeq;
+    ev.prevHash = prevHash;
+    ev.entryHash = computeAuditEntryHash({
+      seq: nextSeq,
+      prevHash,
+      id: ev.id,
+      workspaceId: ev.workspaceId,
+      action: ev.action,
+      meta: ev.meta,
+      timestamp: ev.timestamp,
+      actor: ev.actor,
+      idempotencyKey: ev.idempotencyKey,
+    });
+    tracker.seq = nextSeq;
+    tracker.prevHash = ev.entryHash;
+  }
+
+  return db;
+}
+
+export function verifyAuditChain(
+  events: StoredAuditEvent[],
+  workspaceId?: string,
+  anchors?: Record<string, { baseSeq: number; basePrevHash: string }>
+): { valid: boolean; checked: number; tamperedEventId?: string; reason?: string } {
+  const filtered = workspaceId ? events.filter((e) => e.workspaceId === workspaceId) : events;
+  const stateByWs = new Map<string, { seq: number; prevHash: string }>();
+  const seenIds = new Set<string>();
+  let checked = 0;
+
+  for (let i = filtered.length - 1; i >= 0; i--) {
+    const ev = filtered[i]!;
+    if (seenIds.has(ev.id)) {
+      return { valid: false, checked, tamperedEventId: ev.id, reason: `Duplicate audit event id: ${ev.id}` };
+    }
+    seenIds.add(ev.id);
+
+    let tracker = stateByWs.get(ev.workspaceId);
+    if (!tracker) {
+      const anchor = anchors?.[ev.workspaceId];
+      tracker = {
+        seq: anchor?.baseSeq ?? 0,
+        prevHash: anchor?.basePrevHash ?? `GENESIS:${ev.workspaceId}`,
+      };
+      stateByWs.set(ev.workspaceId, tracker);
+    }
+
+    const expectedSeq = tracker.seq + 1;
+    if (ev.seq !== expectedSeq) {
+      return {
+        valid: false,
+        checked,
+        tamperedEventId: ev.id,
+        reason: `Audit sequence gap or reorder at ${ev.id}: expected seq=${expectedSeq}, got ${String(ev.seq)}`,
+      };
+    }
+    if (ev.prevHash !== tracker.prevHash) {
+      return {
+        valid: false,
+        checked,
+        tamperedEventId: ev.id,
+        reason: `Audit prevHash mismatch at ${ev.id}`,
+      };
+    }
+    const expectedHash = computeAuditEntryHash({
+      seq: ev.seq,
+      prevHash: ev.prevHash,
+      id: ev.id,
+      workspaceId: ev.workspaceId,
+      action: ev.action,
+      meta: ev.meta,
+      timestamp: ev.timestamp,
+      actor: ev.actor,
+      idempotencyKey: ev.idempotencyKey,
+    });
+    if (ev.entryHash !== expectedHash) {
+      return {
+        valid: false,
+        checked,
+        tamperedEventId: ev.id,
+        reason: `Audit entryHash digest mismatch at ${ev.id}`,
+      };
+    }
+
+    tracker.seq = expectedSeq;
+    tracker.prevHash = ev.entryHash;
+    checked += 1;
+  }
+
+  return { valid: true, checked };
+}
+
+export function calculateStateBsonBytes(db: AppDatabase, revision = 1): number {
+  return BSON.calculateObjectSize(
+    { _id: 'primary', revision, state: db, updatedAt: '2026-12-17T00:00:00.000Z' },
+    { ignoreUndefined: true }
+  );
 }
 
 // Capture the entire tenant graph once per changed transaction, including cascade effects.
@@ -231,7 +489,7 @@ export function captureGraphs(db: AppDatabase): AppDatabase {
 export function createDefaultDb(): AppDatabase {
   const now = new Date();
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-  return captureGraphs({
+  return captureGraphs(ensureAuditChain({
     workspaces: [
       {
         workspaceId: 'ws-dental-demo-01',
@@ -675,13 +933,25 @@ export function createDefaultDb(): AppDatabase {
     jobs: [],
     approvalSnapshots: [],
     graphSnapshots: [],
-  });
+  }));
 }
 
-class PersistentDatabase {
+interface ArchivedHistoryBatch {
+  auditEvents: StoredAuditEvent[];
+  graphSnapshots: StoredGraphSnapshot[];
+}
+
+function stripAuditForCollection(ev: StoredAuditEvent): Omit<StoredAuditEvent, 'responseSnapshot'> & { _id: string } {
+  const { responseSnapshot: _omit, ...rest } = ev;
+  return { _id: ev.id, ...rest };
+}
+
+export class PersistentDatabase {
   private storeFile: string;
   private data: AppDatabase;
   private mongoClient: MongoClient | null = null;
+  private mongoDbName = 'founderops';
+  private mongoRevision = 1;
   private mongoConnected = false;
   private mongoError: string | null = null;
   private mongoIndexesVerified = false;
@@ -689,10 +959,162 @@ class PersistentDatabase {
   private mongoLastPersistedAt: string | null = null;
   private mongoWriteErrors = 0;
   private mongoWriteQueue: Promise<void> = Promise.resolve();
+  private lastCommitWritePromise: Promise<void> = Promise.resolve();
+  private lastDurableSnapshot: AppDatabase | null = null;
+  private commitGeneration = 0;
+  private persistedAuditIds = new Set<string>();
+  private persistedSnapshotIds = new Set<string>();
 
   constructor(customPath?: string) {
     this.storeFile = customPath || resolveDefaultStoreFile();
     this.data = this.load();
+  }
+
+  public isMongoActive(): boolean {
+    return this.mongoClient !== null;
+  }
+
+  public getCommitGeneration(): number {
+    return this.commitGeneration;
+  }
+
+  public async awaitDurableCommit(): Promise<void> {
+    await this.lastCommitWritePromise;
+  }
+
+  private async persistCollectionsBatch(
+    client: MongoClient,
+    dbName: string,
+    auditEvents: StoredAuditEvent[],
+    graphSnapshots: StoredGraphSnapshot[]
+  ): Promise<void> {
+    const mongoDb = client.db(dbName);
+    const unpersistedAudits = auditEvents.filter((a) => !this.persistedAuditIds.has(a.id));
+    if (unpersistedAudits.length > 0) {
+      const auditCol = mongoDb.collection<{ _id: string } & Omit<StoredAuditEvent, 'responseSnapshot'>>('audit_events');
+      const ops = unpersistedAudits.map((ev) => {
+        const doc = stripAuditForCollection(ev);
+        if (BSON.calculateObjectSize(doc, { ignoreUndefined: true }) >= MAX_MONGO_BSON_BYTES) {
+          throw new DocumentSizeLimitError(
+            BSON.calculateObjectSize(doc, { ignoreUndefined: true }),
+            MAX_MONGO_BSON_BYTES
+          );
+        }
+        return {
+          updateOne: {
+            filter: { _id: ev.id },
+            update: { $setOnInsert: doc },
+            upsert: true,
+          },
+        };
+      });
+      await auditCol.bulkWrite(ops, { ordered: false, writeConcern: { w: 'majority' } });
+      for (const ev of unpersistedAudits) this.persistedAuditIds.add(ev.id);
+    }
+
+    const unpersistedSnaps = graphSnapshots.filter((s) => !this.persistedSnapshotIds.has(s.id));
+    if (unpersistedSnaps.length > 0) {
+      const snapCol = mongoDb.collection<{ _id: string } & StoredGraphSnapshot>('graph_snapshots');
+      const ops = unpersistedSnaps.map((snap) => {
+        const doc = { _id: snap.id, ...snap };
+        if (BSON.calculateObjectSize(doc, { ignoreUndefined: true }) >= MAX_MONGO_BSON_BYTES) {
+          throw new DocumentSizeLimitError(
+            BSON.calculateObjectSize(doc, { ignoreUndefined: true }),
+            MAX_MONGO_BSON_BYTES
+          );
+        }
+        return {
+          updateOne: {
+            filter: { _id: snap.id },
+            update: { $setOnInsert: doc },
+            upsert: true,
+          },
+        };
+      });
+      await snapCol.bulkWrite(ops, { ordered: false, writeConcern: { w: 'majority' } });
+      for (const snap of unpersistedSnaps) this.persistedSnapshotIds.add(snap.id);
+    }
+  }
+
+  private enforceBsonSizeEnvelope(db: AppDatabase, revision = this.mongoRevision): ArchivedHistoryBatch {
+    const archived: ArchivedHistoryBatch = { auditEvents: [], graphSnapshots: [] };
+    const limit = getEffectiveAppStateBsonLimit();
+    const compactThreshold = getEffectiveCompactThreshold();
+
+    let bytes = calculateStateBsonBytes(db, revision);
+    if (bytes > compactThreshold) {
+      // 1. Strip heavy idempotency responseSnapshot caches on older audit events beyond newest 25
+      for (let i = 25; i < db.auditEvents.length; i++) {
+        if (db.auditEvents[i]?.responseSnapshot) {
+          delete db.auditEvents[i]!.responseSnapshot;
+        }
+      }
+
+      // 2. Archive older terminal jobs beyond newest 50
+      if (db.jobs.length > 50) {
+        const activeJobs = db.jobs.filter((j) => j.status === 'PENDING' || j.status === 'RUNNING');
+        const terminalJobs = db.jobs.filter((j) => j.status === 'COMPLETED' || j.status === 'FAILED').slice(-50);
+        db.jobs = [...activeJobs, ...terminalJobs];
+      }
+
+      // 3. Adaptively archive older graphSnapshots (retaining 10 -> 5 -> 2 newest inline per workspace)
+      for (const maxInlineSnaps of [10, 5, 2]) {
+        bytes = calculateStateBsonBytes(db, revision);
+        if (bytes <= compactThreshold) break;
+        const keptSnaps: StoredGraphSnapshot[] = [];
+        const snapCountByWs = new Map<string, number>();
+        for (const snap of db.graphSnapshots) {
+          const count = snapCountByWs.get(snap.workspaceId) ?? 0;
+          if (count < maxInlineSnaps) {
+            keptSnaps.push(snap);
+            snapCountByWs.set(snap.workspaceId, count + 1);
+          } else {
+            archived.graphSnapshots.push(snap);
+          }
+        }
+        db.graphSnapshots = keptSnaps;
+      }
+
+      // 4. Adaptively archive older audit events (retaining 100 -> 40 -> 15 newest inline per workspace) with chain anchors
+      for (const maxInlineAudits of [100, 40, 15]) {
+        bytes = calculateStateBsonBytes(db, revision);
+        if (bytes <= compactThreshold || db.auditEvents.length <= maxInlineAudits) break;
+        const keptAudits: StoredAuditEvent[] = [];
+        const droppedByWs = new Map<string, StoredAuditEvent[]>();
+        const countByWs = new Map<string, number>();
+        for (const ev of db.auditEvents) {
+          const c = countByWs.get(ev.workspaceId) ?? 0;
+          if (c < maxInlineAudits) {
+            keptAudits.push(ev);
+            countByWs.set(ev.workspaceId, c + 1);
+          } else {
+            archived.auditEvents.push(ev);
+            const arr = droppedByWs.get(ev.workspaceId) ?? [];
+            arr.push(ev);
+            droppedByWs.set(ev.workspaceId, arr);
+          }
+        }
+        db.auditChainAnchors = db.auditChainAnchors ?? {};
+        for (const [wsId, droppedList] of droppedByWs.entries()) {
+          const newestDropped = droppedList[0];
+          if (newestDropped && typeof newestDropped.seq === 'number' && newestDropped.entryHash) {
+            db.auditChainAnchors[wsId] = {
+              baseSeq: newestDropped.seq,
+              basePrevHash: newestDropped.entryHash,
+            };
+          }
+        }
+        db.auditEvents = keptAudits;
+      }
+
+      bytes = calculateStateBsonBytes(db, revision);
+    }
+
+    if (bytes > limit) {
+      throw new DocumentSizeLimitError(bytes, limit);
+    }
+
+    return archived;
   }
 
   public async initMongoStorage(): Promise<StorageStatus> {
@@ -705,49 +1127,111 @@ class PersistentDatabase {
     }
 
     try {
+      const targetDbName = resolveMongoDbName(uri);
+      this.mongoDbName = targetDbName;
+
       const client = new MongoClient(uri, {
-        serverSelectionTimeoutMS: 5000,
-        connectTimeoutMS: 5000,
+        serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
+        retryWrites: true,
+        writeConcern: { w: 'majority' },
       });
       await client.connect();
-      const mongoDb = client.db('founderops');
+      const mongoDb = client.db(targetDbName);
       await mongoDb.command({ ping: 1 });
       this.mongoClient = client;
       this.mongoConnected = true;
       this.mongoError = null;
+      this.persistedAuditIds.clear();
+      this.persistedSnapshotIds.clear();
 
-      // Ensure durable indexes for operational state and tenant-scoped audit history
-      const col = mongoDb.collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
-      const auditCol = mongoDb.collection<{ workspaceId: string; timestamp: string; action: string }>('audit_events');
+      // Ensure durable indexes for operational state, append-only audit chain, and immutable snapshots
+      const col = mongoDb.collection<{ _id: string; revision?: number; state: AppDatabase; updatedAt: string }>('app_state');
+      const auditCol = mongoDb.collection<{ _id: string } & Omit<StoredAuditEvent, 'responseSnapshot'>>('audit_events');
+      const snapCol = mongoDb.collection<{ _id: string } & StoredGraphSnapshot>('graph_snapshots');
       await Promise.all([
         col.createIndex({ updatedAt: -1 }),
         auditCol.createIndex({ workspaceId: 1, timestamp: -1 }),
+        auditCol.createIndex({ workspaceId: 1, seq: 1 }),
+        snapCol.createIndex({ workspaceId: 1, timestamp: -1 }),
       ]);
       this.mongoIndexesVerified = true;
 
       // Load existing document from MongoDB Atlas if present, else seed atomically
       const existing = await col.findOne({ _id: 'primary' });
       if (existing?.state && Array.isArray(existing.state.decisions)) {
-        this.data = this.normalizeLoaded(existing.state);
+        const loadedState = existing.state;
+
+        // Rehydrate any archived immutable snapshots & audit events from dedicated collections (bounded to fit memory cleanly)
+        const [storedAudits, storedSnaps] = await Promise.all([
+          auditCol.find({}).sort({ timestamp: -1, seq: -1 }).limit(500).toArray(),
+          snapCol.find({}).sort({ timestamp: -1 }).limit(100).toArray(),
+        ]);
+
+        for (const a of storedAudits) this.persistedAuditIds.add(a._id);
+        for (const s of storedSnaps) this.persistedSnapshotIds.add(s._id);
+
+        if (storedAudits.length > 0 && !loadedState.auditChainAnchors) {
+          const inlineIds = new Set((loadedState.auditEvents ?? []).map((e) => e.id));
+          const missingAudits = storedAudits
+            .filter((a) => !inlineIds.has(a.id))
+            .map(({ _id: _omit, ...rest }) => rest as StoredAuditEvent);
+          if (missingAudits.length > 0) {
+            loadedState.auditEvents = [...(loadedState.auditEvents ?? []), ...missingAudits].sort(
+              (a, b) => (b.seq ?? 0) - (a.seq ?? 0)
+            );
+          }
+        }
+
+        if (storedSnaps.length > 0) {
+          const inlineSnapIds = new Set((loadedState.graphSnapshots ?? []).map((s) => s.id));
+          const validMissingSnaps = storedSnaps
+            .filter((s) => !inlineSnapIds.has(s.id))
+            .map(({ _id: _omit, ...rest }) => rest as StoredGraphSnapshot)
+            .filter((s) => verifySnapshot(s));
+          if (validMissingSnaps.length > 0) {
+            loadedState.graphSnapshots = [...(loadedState.graphSnapshots ?? []), ...validMissingSnaps];
+          }
+        }
+
+        this.data = this.normalizeLoaded(loadedState);
+        this.mongoRevision = typeof existing.revision === 'number' && existing.revision >= 1 ? existing.revision : 1;
         this.mongoLoadedFromAtlas = true;
         this.mongoLastPersistedAt = existing.updatedAt || new Date().toISOString();
-        if (process.env.NODE_ENV !== 'production') {
+
+        // Backfill any unpersisted inline audit/snapshot documents into their dedicated collections
+        await this.persistCollectionsBatch(client, targetDbName, this.data.auditEvents, this.data.graphSnapshots);
+        if (typeof existing.revision !== 'number') {
+          await col.updateOne(
+            { _id: 'primary' },
+            { $set: { revision: this.mongoRevision, state: this.data } },
+            { writeConcern: { w: 'majority' } }
+          );
+        }
+
+        this.lastDurableSnapshot = structuredClone(this.data);
+        if (!isJsonFallbackDisabled()) {
           this.saveLocalFile(this.data);
         }
       } else {
+        ensureAuditChain(this.data);
+        this.enforceBsonSizeEnvelope(this.data, 1);
         const persistedAt = new Date().toISOString();
+        await this.persistCollectionsBatch(client, targetDbName, this.data.auditEvents, this.data.graphSnapshots);
         await col.replaceOne(
           { _id: 'primary' },
-          { state: this.data, updatedAt: persistedAt },
-          { upsert: true }
+          { revision: 1, state: this.data, updatedAt: persistedAt },
+          { upsert: true, ignoreUndefined: true, writeConcern: { w: 'majority' } }
         );
+        this.mongoRevision = 1;
         this.mongoLoadedFromAtlas = false;
         this.mongoLastPersistedAt = persistedAt;
+        this.lastDurableSnapshot = structuredClone(this.data);
       }
     } catch (err: unknown) {
       this.mongoConnected = false;
       this.mongoIndexesVerified = false;
-      this.mongoError = err instanceof Error ? err.message : 'MongoDB connection failed.';
+      this.mongoError = redactMongoSecrets(err);
       this.mongoClient = null;
     }
 
@@ -770,7 +1254,7 @@ class PersistentDatabase {
     }
     try {
       await Promise.race([
-        this.mongoClient.db('founderops').command({ ping: 1 }),
+        this.mongoClient.db(this.mongoDbName).command({ ping: 1 }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('MongoDB readiness ping timed out.')), 2500)
         ),
@@ -779,7 +1263,7 @@ class PersistentDatabase {
       this.mongoError = null;
     } catch (err: unknown) {
       this.mongoConnected = false;
-      this.mongoError = err instanceof Error ? err.message : 'MongoDB ping failed.';
+      this.mongoError = redactMongoSecrets(err);
     }
     return this.getStorageStatus();
   }
@@ -795,12 +1279,26 @@ class PersistentDatabase {
 
   public getStorageStatus(): StorageStatus {
     const uri = process.env.MONGODB_URI?.trim();
+    const resolvedDb = uri ? (() => {
+      try {
+        return this.mongoClient ? this.mongoDbName : resolveMongoDbName(uri);
+      } catch {
+        return this.mongoDbName;
+      }
+    })() : undefined;
     return {
       storageEngine: this.mongoConnected ? 'mongodb' : 'json-file',
       mongoConfigured: Boolean(uri),
       mongoConnected: this.mongoConnected,
       mongoError: this.mongoError,
-      storePath: process.env.NODE_ENV === 'production' && this.mongoConnected ? 'mongodb://atlas/founderops.app_state' : this.storeFile,
+      storePath:
+        isJsonFallbackDisabled() && this.mongoConnected
+          ? `mongodb://atlas/${this.mongoDbName}.app_state`
+          : this.storeFile,
+      mongoDbName: resolvedDb,
+      mongoRevision: this.mongoClient ? this.mongoRevision : undefined,
+      bsonStateBytes: calculateStateBsonBytes(this.data, this.mongoRevision),
+      jsonFallbackDisabled: isJsonFallbackDisabled(),
       mongoIndexesVerified: this.mongoIndexesVerified,
       mongoLoadedFromAtlas: this.mongoLoadedFromAtlas,
       mongoLastPersistedAt: this.mongoLastPersistedAt,
@@ -831,7 +1329,7 @@ class PersistentDatabase {
     for (const d of parsed.decisions ?? []) {
       if (d.status === 'APPROVED' && !d.judgmentRecord?.reviewedHash) d.status = 'NEEDS REVIEW';
     }
-    return captureGraphs({
+    return captureGraphs(ensureAuditChain({
       workspaces,
       decisions: Array.isArray(parsed.decisions) ? parsed.decisions : defaults.decisions,
       experiments: Array.isArray(parsed.experiments) ? parsed.experiments : defaults.experiments,
@@ -843,10 +1341,14 @@ class PersistentDatabase {
       jobs: Array.isArray(parsed.jobs) ? parsed.jobs : [],
       approvalSnapshots: Array.isArray(parsed.approvalSnapshots) ? parsed.approvalSnapshots : [],
       graphSnapshots: parsed.graphSnapshots ?? [],
-    });
+      auditChainAnchors: parsed.auditChainAnchors,
+    }));
   }
 
   private load(): AppDatabase {
+    if (isJsonFallbackDisabled()) {
+      return createDefaultDb();
+    }
     try {
       if (fs.existsSync(this.storeFile)) {
         const raw = fs.readFileSync(this.storeFile, 'utf-8');
@@ -878,31 +1380,138 @@ class PersistentDatabase {
     }
   }
 
+  private enqueueDurableMongoPersist(
+    snapshot: AppDatabase,
+    archivedBatch: ArchivedHistoryBatch,
+    replayMutator?: (db: AppDatabase) => void
+  ): void {
+    if (!this.mongoClient) {
+      this.lastCommitWritePromise = Promise.resolve();
+      return;
+    }
+
+    const client = this.mongoClient;
+    const dbName = this.mongoDbName;
+
+    const persistOperation = async () => {
+      try {
+        const col = client
+          .db(dbName)
+          .collection<{ _id: string; revision?: number; state: AppDatabase; updatedAt: string }>('app_state');
+
+        let candidateState = snapshot;
+        let candidateArchive = archivedBatch;
+        let expectedRev = this.mongoRevision;
+        let persisted = false;
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const persistedAt = new Date().toISOString();
+          const nextRev = expectedRev + 1;
+          const res = await col.replaceOne(
+            {
+              _id: 'primary',
+              $or: [{ revision: expectedRev }, { revision: { $exists: false } }],
+            },
+            { revision: nextRev, state: candidateState, updatedAt: persistedAt },
+            { upsert: false, ignoreUndefined: true, writeConcern: { w: 'majority' } }
+          );
+
+          if (res.matchedCount === 1) {
+            await this.persistCollectionsBatch(
+              client,
+              dbName,
+              [...candidateArchive.auditEvents, ...candidateState.auditEvents],
+              [...candidateArchive.graphSnapshots, ...candidateState.graphSnapshots]
+            );
+            this.mongoRevision = nextRev;
+            this.mongoConnected = true;
+            this.mongoError = null;
+            this.mongoLastPersistedAt = persistedAt;
+            if (attempt > 0) {
+              this.data = structuredClone(candidateState);
+              this.data.graphSnapshots.forEach(freezeHistory);
+              if (!isJsonFallbackDisabled()) {
+                this.saveLocalFile(this.data);
+              }
+            }
+            this.lastDurableSnapshot = structuredClone(candidateState);
+            persisted = true;
+            break;
+          }
+
+          // Optimistic CAS conflict (another writer modified primary or document missing): reload & replay mutator
+          const latest = await col.findOne({ _id: 'primary' });
+          if (!latest) {
+            await col.replaceOne(
+              { _id: 'primary' },
+              { revision: 1, state: candidateState, updatedAt: persistedAt },
+              { upsert: true, ignoreUndefined: true, writeConcern: { w: 'majority' } }
+            );
+            await this.persistCollectionsBatch(
+              client,
+              dbName,
+              [...candidateArchive.auditEvents, ...candidateState.auditEvents],
+              [...candidateArchive.graphSnapshots, ...candidateState.graphSnapshots]
+            );
+            this.mongoRevision = 1;
+            this.mongoConnected = true;
+            this.mongoError = null;
+            this.mongoLastPersistedAt = persistedAt;
+            this.lastDurableSnapshot = structuredClone(candidateState);
+            persisted = true;
+            break;
+          }
+
+          if (!replayMutator) {
+            expectedRev = typeof latest.revision === 'number' ? latest.revision : 1;
+            continue;
+          }
+
+          const reloaded = this.normalizeLoaded(structuredClone(latest.state));
+          replayMutator(reloaded);
+          ensureAuditChain(reloaded);
+          captureGraphs(reloaded);
+          candidateArchive = this.enforceBsonSizeEnvelope(
+            reloaded,
+            (typeof latest.revision === 'number' ? latest.revision : 1) + 1
+          );
+          candidateState = structuredClone(reloaded);
+          expectedRev = typeof latest.revision === 'number' ? latest.revision : 1;
+        }
+
+        if (!persisted) {
+          throw new Error('CONCURRENT_WRITE_CONFLICT: Exhausted optimistic concurrency retries against MongoDB Atlas.');
+        }
+      } catch (err) {
+        this.mongoWriteErrors += 1;
+        this.mongoConnected = false;
+        this.mongoError = redactMongoSecrets(err);
+        if (this.lastDurableSnapshot) {
+          this.data = structuredClone(this.lastDurableSnapshot);
+          this.data.graphSnapshots.forEach(freezeHistory);
+          if (!isJsonFallbackDisabled()) {
+            this.saveLocalFile(this.data);
+          }
+        }
+        throw err;
+      }
+    };
+
+    const taskPromise = this.mongoWriteQueue.then(persistOperation);
+    this.lastCommitWritePromise = taskPromise;
+    this.mongoWriteQueue = taskPromise.catch(() => {});
+  }
+
   public save(db: AppDatabase): void {
-    // Never silently fall back to local JSON writes in production mode
-    if (process.env.NODE_ENV !== 'production') {
+    ensureAuditChain(db);
+    const archivedBatch = this.enforceBsonSizeEnvelope(db, this.mongoRevision + 1);
+    // Never silently fall back to local JSON writes in production / no-fallback mode
+    if (!isJsonFallbackDisabled()) {
       this.saveLocalFile(db);
     }
-    if (this.mongoConnected && this.mongoClient) {
-      const client = this.mongoClient;
+    if (this.mongoClient) {
       const snapshot = structuredClone(db);
-      const persistedAt = new Date().toISOString();
-      this.mongoWriteQueue = this.mongoWriteQueue.then(async () => {
-        try {
-          const col = client
-            .db('founderops')
-            .collection<{ _id: string; state: AppDatabase; updatedAt: string }>('app_state');
-          await col.replaceOne(
-            { _id: 'primary' },
-            { state: snapshot, updatedAt: persistedAt },
-            { upsert: true, ignoreUndefined: true }
-          );
-          this.mongoLastPersistedAt = persistedAt;
-        } catch (err) {
-          this.mongoWriteErrors += 1;
-          console.error('Failed to write-through to MongoDB Atlas:', err);
-        }
-      });
+      this.enqueueDurableMongoPersist(snapshot, archivedBatch);
     }
   }
 
@@ -916,14 +1525,40 @@ class PersistentDatabase {
   }
 
   public commit(mutator: (db: AppDatabase) => void): AppDatabase {
-    mutator(this.data);
-    captureGraphs(this.data);
-    this.save(this.data);
-    return this.data;
+    const rollbackCopy = structuredClone(this.data);
+    try {
+      mutator(this.data);
+      ensureAuditChain(this.data);
+      captureGraphs(this.data);
+      const archivedBatch = this.enforceBsonSizeEnvelope(this.data, this.mongoRevision + 1);
+      this.commitGeneration += 1;
+      if (!isJsonFallbackDisabled()) {
+        this.saveLocalFile(this.data);
+      }
+      if (this.mongoClient) {
+        const snapshot = structuredClone(this.data);
+        this.enqueueDurableMongoPersist(snapshot, archivedBatch, mutator);
+      }
+      return this.data;
+    } catch (err) {
+      this.data = rollbackCopy;
+      this.data.graphSnapshots.forEach(freezeHistory);
+      throw err;
+    }
+  }
+
+  public async commitAsync<T = void>(mutator: (db: AppDatabase) => T): Promise<T> {
+    let result!: T;
+    this.commit((db) => {
+      result = mutator(db);
+    });
+    await this.awaitDurableCommit();
+    return result;
   }
 
   public reset(): AppDatabase {
     this.data = createDefaultDb();
+    this.commitGeneration += 1;
     this.save(this.data);
     return this.data;
   }
