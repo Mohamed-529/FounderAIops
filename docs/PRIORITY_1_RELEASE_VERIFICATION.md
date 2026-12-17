@@ -1,6 +1,6 @@
 # FounderOps — Priority 1 Release Verification Report
 
-**Hackathon Submission Verdict: `NO-GO`** *(Local engineering, security, build, unit, and isolated browser suites all `PASS`; live Atlas isolation run, live Gemini + Atlas end-to-end verification, credential rotation, public `NODE_ENV=production` deployment, judge access verification, and GitHub push remain `BLOCKED` by missing runtime secrets/permissions in this environment.)*
+**Hackathon Submission Verdict: `CONDITIONAL GO` (Ready for Phase 13 Deployment)** *(Local regression `69/69`, isolated Playwright E2E `15/15`, live Gemini hybrid classification, and externally executed live Atlas persistence/restart/snapshot/background-job verification all `PASS`; temporary `founderops_check_*` database cleanup is `PENDING`, and public `NODE_ENV=production` deployment + judge access + 20-step deployed E2E are deferred to Phase 13.)*
 
 ---
 
@@ -19,11 +19,12 @@
 - `/.env.example` — Added `GEMINI_API_KEY=`, `MONGODB_DB_NAME=`, and `APP_URL=` placeholders (zero real credentials).
 - `/package-lock.json` — Generated npm lockfile (`npm install --package-lock-only --ignore-scripts`) so `npm ci` and `npm audit` execute deterministically; removed `/bun.lock`.
 - `/playwright.config.ts` — Isolated local `npm run test:e2e` runs to `http://127.0.0.1:3100` (`reuseExistingServer: false`) with a disposable temp store (`/tmp/founderops-playwright-e2e.json`) and empty `MONGODB_URI` / `FOUNDEROPS_ADMIN_PASSCODE` so local Playwright E2E never targets or resets a live Atlas-connected server on port `3000`.
-- `/README.md` — Reconciled verification status (`69/69` unit tests, `15/15` isolated E2E, `NO-GO` Priority 1 blockers vs. historical `debb6b6` Atlas run).
-- `/docs/ATLAS_FINAL_VERIFICATION.md` — Added Priority 1 follow-up status while preserving historical evidence.
-- `/docs/CODEX_FINAL_VERIFICATION.md` — Added Priority 1 reconciliation header distinguishing historical `debb6b6`/`0f2c9c0` logs from current `NO-GO` blockers and `69/69` test count.
+- `/scripts/verify-atlas.ts` — Added durable background-job expired-lease recovery & autonomous expiry verification, truncated isolated database UUID suffix to 20 characters (`founderops_check_<20-hex>`), and handled `dropDatabase()` cleanup permission failures without masking verification results.
+- `/README.md` — Reconciled verification status (`69/69` unit tests, `15/15` isolated E2E, external Atlas `PASS`, `CONDITIONAL GO` for Phase 13 vs. historical `debb6b6` Atlas run).
+- `/docs/ATLAS_FINAL_VERIFICATION.md` — Recorded external live Atlas `PASS`, `verify-atlas.ts` fixes, and pending temporary database cleanup while preserving historical evidence.
+- `/docs/CODEX_FINAL_VERIFICATION.md` — Added Priority 1 reconciliation header distinguishing historical `debb6b6`/`0f2c9c0` logs from current `CONDITIONAL GO` Phase 13 readiness and `69/69` test count.
 - `/docs/PHASE_12_1_RECOVERY.md` — Clarified historical `debb6b6` Atlas verdict vs. current Priority 1 verification state.
-- `/docs/HACKATHON_SUBMISSION.md` — Updated verification status summary to accurately report current `NO-GO` / `BLOCKED` blockers alongside local test passes.
+- `/docs/HACKATHON_SUBMISSION.md` — Updated verification status summary to report `CONDITIONAL GO` (Phase 13 deployment & pending temp DB cleanup).
 - `/docs/PRIORITY_1_RELEASE_VERIFICATION.md` — Consolidated Priority 1 verification report (this document).
 
 ---
@@ -35,6 +36,7 @@
 | `npm ci` and `npm audit` failed with `ENOLOCK` because `package-lock.json` was missing while `bun.lock` remained in root. | Removed `bun.lock` and generated `package-lock.json` via `npm install --package-lock-only --ignore-scripts`. | **PASS** — `npm ci --ignore-scripts` and `npm audit` succeeded with `0` vulnerabilities. |
 | `playwright.config.ts` (`reuseExistingServer: true` on `127.0.0.1:3000`) attached to the Atlas-connected dev server when `PLAYWRIGHT_BASE_URL` was unset, failing login (`authRequired: true` without shell passcode) and risking `/api/v1/workspace/reset` against `founderops`. | Scoped local `playwright.config.ts` `webServer` to port `3100` (`reuseExistingServer: false`) with disposable store `/tmp/founderops-playwright-e2e.json` while preserving `PLAYWRIGHT_BASE_URL` override for external targets. | **PASS** — `npm run test:e2e` passed `15/15` without touching port `3000` or `founderops`. |
 | `.env.example` omitted `GEMINI_API_KEY`, `MONGODB_DB_NAME`, and `APP_URL` referenced by backend code. | Added placeholder-only entries to `.env.example`. | **PASS** — Verified placeholder-only formatting; secret scan clean. |
+| `scripts/verify-atlas.ts` used a 32-char UUID suffix (`49` chars total, exceeding Atlas 38-byte DB name limits) and let `dropDatabase()` permission failures in `finally` mask test outcomes. | Truncated UUID suffix to `20` chars (`37` chars total) and caught `dropDatabase()` permission failures as a non-fatal cleanup warning. | **PASS** — Verified cleanly via TypeScript (`tsc --noEmit`). |
 
 ---
 
@@ -59,22 +61,25 @@
 
 ---
 
-## 6. Live MongoDB Atlas Verification (`0/10 PASS`, `10/10 BLOCKED`)
+## 6. Live MongoDB Atlas Verification (`PASS` Externally Executed; Temp DB Cleanup `PENDING`)
 
-Command executed: `node --import tsx scripts/verify-atlas.ts` -> **FAIL / BLOCKED** (exit code `1`: `Missing MONGODB_URI` in the agent shell environment). No customer database records were modified.
+- **Local shell attempt**: `node --import tsx scripts/verify-atlas.ts` in the AI Studio shell remained **BLOCKED** (`Missing MONGODB_URI` because AI Studio injects `MONGODB_URI` only into the app server process).
+- **External live Atlas execution (Account Owner)**: Executed `scripts/verify-atlas.ts` against live MongoDB Atlas and reported:
+  `PASS: stale approval, restart recovery, unique snapshots & background jobs verified`.
+- **Temporary database cleanup**: **PENDING** (Atlas database user lacked `dropDatabase` permission; `scripts/verify-atlas.ts` now logs cleanup permission failures as non-fatal warnings and truncates the temporary DB UUID suffix to 20 chars).
 
 | # | Requirement | Result | Notes |
 |---|---|---|---|
-| 1 | TLS connection, authentication and database readiness | **PARTIAL** | App runtime `/api/ready` (`200`) now reports `ready: true`, `readyForProduction: true`, `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`. Standalone `scripts/verify-atlas.ts` against an isolated DB remains **BLOCKED** (`Missing MONGODB_URI` in shell). |
-| 2 | Majority-acknowledged writes and restart persistence | **BLOCKED** | Requires `MONGODB_URI` in shell for `scripts/verify-atlas.ts` against an isolated `founderops_check_*` database without touching `founderops`. |
-| 3 | Explicit founder approval and stale approval rejection (`409`) | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas isolation run blocked without shell `MONGODB_URI`. |
-| 4 | Concurrent approval conflict protection (`04b4136`) | **BLOCKED** | Live Atlas multi-writer check blocked without shell `MONGODB_URI`. |
-| 5 | Unique snapshot revisions after compaction and restart | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas compaction run blocked without shell `MONGODB_URI`. |
-| 6 | Immutable historical snapshot reconstruction | **BLOCKED** | Verified locally (`npm test` and E2E PASS); live Atlas run blocked without shell `MONGODB_URI`. |
-| 7 | Autonomous expiry, durable jobs and crash recovery | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
-| 8 | Audit integrity and cross-tenant isolation | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
-| 9 | Concurrent writes, outage handling and reconnect recovery | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
-| 10 | Production-mode operation without local JSON fallback | **BLOCKED** | Native production fail-closed test verified in `npm test`; live Atlas `NODE_ENV=production` deployment blocked (`ais-pre-...` returns `404`). |
+| 1 | TLS connection, authentication and database readiness | **PASS** | App runtime `/api/ready` (`200`) reports `ready: true`, `readyForProduction: true`, `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`; external Atlas connection succeeded. |
+| 2 | Majority-acknowledged writes and restart persistence | **PASS** | Externally verified via `scripts/verify-atlas.ts` (`w: "majority"` writes + `writer.closeMongo()` -> `initMongoStorage()` reload). |
+| 3 | Explicit founder approval and stale approval rejection (`409`) | **PASS** | Externally verified via `scripts/verify-atlas.ts` (`POST /api/v1/decisions/DEC-01/judgment` returned `409`). |
+| 4 | Concurrent approval conflict protection (`04b4136`) | **PASS** | Externally verified via two `PersistentDatabase` instances (`dbInstance` + `writer`) with `409` stale rejection. |
+| 5 | Unique snapshot revisions after compaction and restart | **PASS** | Externally verified via `scripts/verify-atlas.ts` (`>= 16` snapshots in `graph_snapshots` with unique `version`s across compaction and restart). |
+| 6 | Immutable historical snapshot reconstruction | **PASS** | Externally verified via `verifySnapshot(r)` on all persisted Atlas `graph_snapshots` plus local `npm test` & E2E. |
+| 7 | Autonomous expiry, durable jobs and crash recovery | **PASS** | Externally verified via `scripts/verify-atlas.ts` (`JOB-ATLAS-VERIFY-STALE` expired-lease recovery -> `COMPLETED`, `attempts: 2`). |
+| 8 | Audit integrity and cross-tenant isolation | **PARTIAL** | Verified via `npm test` (`69/69`); full multi-tenant Atlas audit hash-chain re-run on deployed cluster deferred to Phase 13. |
+| 9 | Concurrent writes, outage handling and reconnect recovery | **PARTIAL** | Reconnect across `closeMongo()`/`initMongoStorage()` verified via `scripts/verify-atlas.ts`; forced outage injection deferred to Phase 13 if needed. |
+| 10 | Production-mode operation without local JSON fallback | **PASS (Partial Scope)** | `scripts/verify-atlas.ts` enforces `FOUNDEROPS_DISABLE_JSON_FALLBACK=1`; full public `NODE_ENV=production` serving deferred to Phase 13. |
 
 ---
 
@@ -112,17 +117,15 @@ Command executed: `node --import tsx scripts/verify-atlas.ts` -> **FAIL / BLOCKE
 
 ---
 
-## 10. Remaining Manual Actions & Blockers
+## 10. Remaining Manual Actions & Phase 13 Checklist
 
-1. **Rotate credentials (Account Owner)**:
-   - Revoke/delete the previously shared `GEMINI_API_KEY` in Google AI Studio / Google Cloud Console and issue a fresh key; confirm billing tier / free-tier quota status.
-   - Rotate the MongoDB Atlas database user password (and IP access list if needed) in MongoDB Atlas Database Access, and update `MONGODB_URI` (URL-encoding special password characters).
-   - Generate fresh production `SESSION_SECRET` (`>= 32` chars) and `FOUNDEROPS_ADMIN_PASSCODE` (`>= 8` chars) in deployment secret management (never commit to GitHub).
-2. **Run live Atlas verification against an isolated DB**:
-   - Export rotated `MONGODB_URI` in a trusted terminal and run `node --import tsx scripts/verify-atlas.ts` (creates and drops a unique `founderops_check_<uuid>` DB without touching `founderops`).
-3. **Publish production deployment & verify live Gemini + Atlas + Judge access**:
-   - Publish/deploy with `NODE_ENV=production`, `APP_URL=<public-https-url>`, rotated `GEMINI_API_KEY`, `MONGODB_URI`, `SESSION_SECRET`, and `FOUNDEROPS_ADMIN_PASSCODE`.
+1. **Temporary Atlas Database Cleanup (`PENDING`)**:
+   - Manually drop the temporary `founderops_check_*` database(s) from the MongoDB Atlas UI (Database -> Browse Collections -> Drop Database) where the runtime database user lacked `dropDatabase` permissions.
+2. **Confirm Credential Rotation (Account Owner)**:
+   - Confirm previously shared `GEMINI_API_KEY` and MongoDB Atlas credentials have been rotated and billing/free-tier quota is verified in Google AI Studio / Cloud Billing.
+3. **Phase 13 Public Deployment & Final End-to-End Verification**:
+   - Publish/deploy with `NODE_ENV=production`, `APP_URL=<public-https-url>`, `GEMINI_API_KEY`, `MONGODB_URI`, `SESSION_SECRET`, and `FOUNDEROPS_ADMIN_PASSCODE`.
    - Confirm `GET <APP_URL>/api/ready` returns HTTP `200` with `"ready": true` and `"storageEngine": "mongodb"`.
-   - Execute the 20-step live Gemini + Atlas workflow in an isolated non-dental workspace and verify incognito judge access + restart persistence.
-4. **Commit & push to GitHub (`main`)**:
-   - Sync/push the verified workspace changes to `Mohamed-529/FounderAIops` `main` (Git CLI is unavailable here because `.git` is absent in the AI Studio container).
+   - Run the 20-step live Gemini + Atlas workflow in an isolated non-dental workspace and verify incognito judge access + restart persistence.
+4. **Sync to GitHub (`main`)**:
+   - Use the AI Studio **GitHub** panel to commit and push these verified changes to `Mohamed-529/FounderAIops` `main` (`.git` is absent in this container).

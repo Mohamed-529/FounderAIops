@@ -2,11 +2,14 @@
 
 ## Priority 1 Release Verification Follow-up
 
-- **App Runtime Readiness & Atlas Connection (`PARTIAL` / `PASS` for read-only connectivity)**: On `http://127.0.0.1:3000`, `GET /api/ready` (`200`) now returns `{"ready":true,"mode":"development","readiness":{"readyForProduction":true,"missingSecrets":[],"storageReady":true,"geminiReady":true,"blockers":[]}}`, and `GET /api/health` (`200`) reports `storageEngine: "mongodb"`, `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`, `mongoLoadedFromAtlas: true`, `mongoRevision: 1`, `mongoWriteErrors: 0`, `geminiConfigured: true` (`gemini-3.5-flash-lite`), and `authRequired: true`. Existing records in `founderops` were intentionally not modified.
-- **Live Gemini API Verification (`PASS` on hybrid classifier)**: `GEMINI_API_KEY` (`len=46`) in the workspace shell executed `classifyEvidenceHybrid` live against `gemini-3.5-flash-lite` (`source: "gemini-hybrid"`, `aiCalls: 1`, `latencyMs: 2052`, `tokens: 201 in / 57 out / 258 total`).
-- **Isolated Atlas Persistence, Restart Recovery, Snapshot Integrity & Background Job Tests (`BLOCKED` in shell)**: `scripts/verify-atlas.ts` (expanded to also test durable background job expired-lease recovery and autonomous expiry across Atlas restart on `founderops_check_*`) remains **BLOCKED** (`Missing MONGODB_URI`) in this shell because AI Studio injects `MONGODB_URI`, `SESSION_SECRET`, and `FOUNDEROPS_ADMIN_PASSCODE` only into the managed dev server process (`founderops`), not into the shell (`MONGODB_URI: UNSET`). Existing `founderops` records were preserved untouched.
-- **Deployment Scope**: Deferred to Phase 13 by user request.
-- **Verdict**: **`NO-GO`** until `MONGODB_URI="<uri>" node --import tsx scripts/verify-atlas.ts` is executed in a shell with DB-create/drop permissions and passes against an isolated `founderops_check_*` database. See [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./PRIORITY_1_RELEASE_VERIFICATION.md).
+- **Isolated Atlas Persistence, Restart Recovery, Snapshot Integrity & Background Jobs (`PASS` — externally executed)**: Account-owner run of `scripts/verify-atlas.ts` against live MongoDB Atlas passed: `PASS: stale approval, restart recovery, unique snapshots & background jobs verified`. Existing `founderops` records were preserved untouched.
+- **Fixes Applied to `scripts/verify-atlas.ts`**:
+  - Truncated the isolated database UUID suffix to 20 characters (`founderops_check_<20-hex>`, 37 chars) to respect Atlas's 38-byte database name limit.
+  - Caught `isolated.dropDatabase()` cleanup permission failures as a non-fatal warning (`Cleanup pending: could not drop temporary database ...`) so test results are never masked.
+- **Temporary Database Cleanup (`PENDING`)**: Manual cleanup of the temporary `founderops_check_*` database in MongoDB Atlas is marked **PENDING** where the runtime user lacks `dropDatabase` privileges.
+- **App Runtime Readiness & Live Gemini API (`PASS`)**: Local app runtime `http://127.0.0.1:3000/api/ready` (`200`) returns `ready: true`, `readyForProduction: true`, `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`, `geminiConfigured: true` (`gemini-3.5-flash-lite`), `authRequired: true`. Live Gemini hybrid classifier verified (`source: "gemini-hybrid"`, `aiCalls: 1`, `latencyMs: 2052`, `tokens: 258`).
+- **Deployment Scope**: Public `NODE_ENV=production` deployment, judge access, and full 20-step deployed E2E are deferred to **Phase 13** per user request.
+- **Verdict**: **`CONDITIONAL GO`** (Ready for Phase 13 deployment; pending temporary `founderops_check_*` DB cleanup and Phase 13 public deployment verification). See [`docs/PRIORITY_1_RELEASE_VERIFICATION.md`](./PRIORITY_1_RELEASE_VERIFICATION.md).
 
 ## Follow-up after 8533213
 

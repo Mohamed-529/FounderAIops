@@ -8,7 +8,7 @@ import type { AppDatabase, StoredGraphSnapshot } from '../src/backend/persistenc
 async function verify() {
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('Missing MONGODB_URI');
-  const name = 'founderops_check_' + randomUUID().replaceAll('-', '');
+  const name = 'founderops_check_' + randomUUID().replaceAll('-', '').slice(0, 20);
   process.env.MONGODB_DB_NAME = name;
   process.env.FOUNDEROPS_DISABLE_JSON_FALLBACK = '1';
   process.env.FOUNDEROPS_MAX_BSON_BYTES = '196608';
@@ -112,7 +112,19 @@ async function verify() {
     server.close();
     await Promise.all([writer.closeMongo(), dbInstance.closeMongo()]);
     try {
-      if (owned) await isolated.dropDatabase();
+      if (owned) {
+        try {
+          await isolated.dropDatabase();
+        } catch (cleanupErr: unknown) {
+          const code =
+            cleanupErr && typeof cleanupErr === 'object' && 'codeName' in cleanupErr
+              ? String((cleanupErr as { codeName?: unknown }).codeName)
+              : cleanupErr instanceof Error
+                ? cleanupErr.name
+                : 'CleanupError';
+          console.warn(`Cleanup pending: could not drop temporary database ${name} (${code}).`);
+        }
+      }
     } finally {
       await reader.close();
     }
