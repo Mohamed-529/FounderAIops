@@ -2,6 +2,38 @@
 
 **Final Release Verdict: `NO-GO` for public submission (Local + Atlas `/api/ready` `PASS`; pending owner billing check, manual production deployment, and Step 5 judge verification).**
 
+## Combined verification follow-up on ff40199
+
+**BLOCKED before connection.** Neither MONGODB_URI nor GEMINI_API_KEY was available in the local environment or a workspace dotenv file. No Atlas authentication, application startup, model calls, writes, or cleanup took place in this attempt. The earlier local-store workflow below does not verify the combined path.
+
+| Check | Result |
+|---|---|
+| Runner syntax, missing-secret stop, rejection of founderops as a temporary name, explicit 31-byte DB name overriding URI database | PASS locally |
+| Live Gemini extraction, semantic evidence ingestion, exact provenance, explicit version-bound approval and launch | BLOCKED |
+| Consented adaptive interview, withdrawal, dependent regression and unaffected decision | BLOCKED |
+| Atlas majority reads, saved graph replay, process restart and original record comparison | BLOCKED |
+| Cleanup | Not needed for this attempt. No temporary database created |
+
+### PowerShell retry from repository root
+
+Use Node 22.12+ with dependencies installed. In PowerShell, generate a new name before granting access.
+
+```powershell
+$env:MONGODB_DB_NAME = 'fo_e2e_' + [guid]::NewGuid().ToString('N').Substring(0,24)
+$env:MONGODB_DB_NAME
+```
+
+Allow the local IP in Atlas. Grant read-only access to founderops including listing collections, and read/write, collection and index creation on only the displayed empty database. Authorize dropDatabase only on that temporary name if cleanup is approved. Use a rotated Atlas SRV URI and a working Gemini key in the same shell. If absent, these prompts hide input.
+
+```powershell
+if (!$env:MONGODB_URI) { $env:MONGODB_URI = [Net.NetworkCredential]::new('', (Read-Host 'Atlas SRV URI' -AsSecureString)).Password }
+if (!$env:GEMINI_API_KEY) { $env:GEMINI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gemini key' -AsSecureString)).Password }
+$env:FOUNDEROPS_ALLOW_TEMP_DROP = Read-Host 'Type yes only if authorized to drop the displayed temporary database'
+node --import tsx scripts/verify-combined.mjs
+```
+
+The runner starts the API on loopback in a child process with JSON fallback disabled and ephemeral local login secrets. It uses synthetic freight inputs and scripted founder actions, requires actual Gemini responses, reads the temporary database independently, then starts a fresh API process. Original collections are compared by ordered raw BSON fingerprints in memory. Concurrent customer changes can produce a mismatch. Run during a quiet window. Cleanup requires explicit opt-in and a matching ownership marker. If blocked, have the owner inspect the displayed temporary database and remove only that run's data. Do not reuse the name. No deployment is involved. The runner has not yet been validated against live services.
+
 ---
 
 ## Baseline & Reused Verified Results
