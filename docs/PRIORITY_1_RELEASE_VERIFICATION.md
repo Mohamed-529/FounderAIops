@@ -9,8 +9,8 @@
 | Item | Status | Observed Evidence |
 |---|---|---|
 | Baseline commit `04b4136` verification | **BLOCKED** | Workspace in this AI Studio Build environment was imported without a `.git` directory (`git status` returned `fatal: not a git repository`). Commit `04b4136` could not be locally verified via Git CLI. |
-| Agent shell environment secrets | **PARTIAL / BLOCKED** | `GEMINI_API_KEY`: **UNSET**, `MONGODB_URI`: **UNSET**, `SESSION_SECRET`: **UNSET**, `FOUNDEROPS_ADMIN_PASSCODE`: **UNSET**, `APP_URL`: **SET** (`len=75`), `NODE_ENV`: `development`. |
-| Local dev server (`http://127.0.0.1:3000`) | **PARTIAL** | `GET /api/health` (`200`) and `GET /api/ready` (`200`) show `MONGODB_URI: true` (`mongoConnected: true`, `mongoDbName: "founderops"`), `FOUNDEROPS_ADMIN_PASSCODE: true`, `SESSION_SECRET: true`, and `GEMINI_API_KEY: false` (`ready: false`, blocker: `GEMINI_API_KEY is not configured.`). Customer DB `founderops` was intentionally left untouched. |
+| Agent shell environment secrets | **PARTIAL / BLOCKED** | `GEMINI_API_KEY`: **SET** (`len=46`), `APP_URL`: **SET** (`len=75`), `NODE_ENV`: `development`, `MONGODB_URI`: **UNSET**, `SESSION_SECRET`: **UNSET**, `FOUNDEROPS_ADMIN_PASSCODE`: **UNSET** (AI Studio injects custom secrets into the dev server process, not the command shell). |
+| Local dev server (`http://127.0.0.1:3000`) | **PASS (Readiness)** | `GET /api/ready` (`200`) returns `{"ready":true,"mode":"development","readiness":{"readyForProduction":true,"missingSecrets":[],"storageReady":true,"geminiReady":true,"blockers":[]}}`. `GET /api/health` (`200`) reports `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`, `mongoLoadedFromAtlas: true`, `mongoRevision: 1`, `geminiConfigured: true` (`gemini-3.5-flash-lite`), `authRequired: true`. Existing `founderops` DB records were intentionally untouched. |
 
 ---
 
@@ -65,8 +65,8 @@ Command executed: `node --import tsx scripts/verify-atlas.ts` -> **FAIL / BLOCKE
 
 | # | Requirement | Result | Notes |
 |---|---|---|---|
-| 1 | TLS connection, authentication and database readiness | **BLOCKED** | `MONGODB_URI` is not available in the shell (`scripts/verify-atlas.ts` cannot connect to an isolated random DB); dev server `/api/ready` returned `ready: false` due to missing `GEMINI_API_KEY` and `NODE_ENV=development`. |
-| 2 | Majority-acknowledged writes and restart persistence | **BLOCKED** | Requires `MONGODB_URI` in shell for `scripts/verify-atlas.ts` against an isolated database. |
+| 1 | TLS connection, authentication and database readiness | **PARTIAL** | App runtime `/api/ready` (`200`) now reports `ready: true`, `readyForProduction: true`, `mongoConnected: true`, `mongoDbName: "founderops"`, `mongoIndexesVerified: true`. Standalone `scripts/verify-atlas.ts` against an isolated DB remains **BLOCKED** (`Missing MONGODB_URI` in shell). |
+| 2 | Majority-acknowledged writes and restart persistence | **BLOCKED** | Requires `MONGODB_URI` in shell for `scripts/verify-atlas.ts` against an isolated `founderops_check_*` database without touching `founderops`. |
 | 3 | Explicit founder approval and stale approval rejection (`409`) | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas isolation run blocked without shell `MONGODB_URI`. |
 | 4 | Concurrent approval conflict protection (`04b4136`) | **BLOCKED** | Live Atlas multi-writer check blocked without shell `MONGODB_URI`. |
 | 5 | Unique snapshot revisions after compaction and restart | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas compaction run blocked without shell `MONGODB_URI`. |
@@ -74,21 +74,21 @@ Command executed: `node --import tsx scripts/verify-atlas.ts` -> **FAIL / BLOCKE
 | 7 | Autonomous expiry, durable jobs and crash recovery | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
 | 8 | Audit integrity and cross-tenant isolation | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
 | 9 | Concurrent writes, outage handling and reconnect recovery | **BLOCKED** | Verified locally (`npm test` PASS); live Atlas run blocked without shell `MONGODB_URI`. |
-| 10 | Production-mode operation without local JSON fallback | **BLOCKED** | Native production fail-closed test verified in `npm test`; live Atlas `NODE_ENV=production` boot blocked without `GEMINI_API_KEY` and isolated `MONGODB_URI`. |
+| 10 | Production-mode operation without local JSON fallback | **BLOCKED** | Native production fail-closed test verified in `npm test`; live Atlas `NODE_ENV=production` deployment blocked (`ais-pre-...` returns `404`). |
 
 ---
 
-## 7. Live Gemini + Atlas End-to-End Verification (`0/20 PASS`, `20/20 BLOCKED`)
+## 7. Live Gemini + Atlas End-to-End Verification (`PARTIAL` — Live Gemini `PASS`, Combined Atlas Workflow `BLOCKED`)
 
-Because `GEMINI_API_KEY` is unconfigured (`"GEMINI_API_KEY": false` on `/api/health` and `UNSET` in shell) and an isolated live Atlas test database is unavailable to the verification runner, **all 20 live Gemini + Atlas workflow steps are `BLOCKED`**. Mock responses and deterministic fallbacks are explicitly excluded per policy.
+`GEMINI_API_KEY` is now configured and live-verified against `gemini-3.5-flash-lite` (`classifyEvidenceHybrid` returned `source: "gemini-hybrid"`, `aiCalls: 1`, `latencyMs: 2052`, `tokens: 201 in / 57 out / 258 total`). However, the combined 20-step non-dental workflow against an isolated live Atlas database remains **`BLOCKED`** because `MONGODB_URI`, `FOUNDEROPS_ADMIN_PASSCODE`, and `SESSION_SECRET` are not exposed to the command shell (`founderops` DB must not be modified).
 
 | Steps | Workflow Stage | Result | Reason |
 |---|---|---|---|
-| 1–20 | Full isolated non-dental workflow (Founder auth -> Decision create -> Gemini hypothesis/criteria extract -> Experiment approve/launch -> Independent browser public interview -> Contextual Gemini follow-ups -> Atlas persistence -> Provenance & classify -> Criteria PASS without auto-approve -> Explicit approve -> Contradiction/withdrawal cascade -> Unaffected branch check -> Stale `409` -> Snapshots & non-destructive simulation -> Restart persistence & audit integrity) | **BLOCKED** | `GEMINI_API_KEY` is not configured in runtime secrets, and an isolated live Atlas verification database (`MONGODB_URI` + `MONGODB_DB_NAME`) is not available in this shell. |
+| 1–20 | Full isolated non-dental workflow (Founder auth -> Decision create -> Gemini hypothesis/criteria extract -> Experiment approve/launch -> Independent browser public interview -> Contextual Gemini follow-ups -> Atlas persistence -> Provenance & classify -> Criteria PASS without auto-approve -> Explicit approve -> Contradiction/withdrawal cascade -> Unaffected branch check -> Stale `409` -> Snapshots & non-destructive simulation -> Restart persistence & audit integrity) | **BLOCKED** | Isolated Atlas verification database (`MONGODB_URI` + `MONGODB_DB_NAME`) and founder login passcode are not exposed to the shell runner, and existing `founderops` records must not be mutated. |
 
-- **Model configured in code**: `gemini-3.5-flash-lite` (`@google/genai` `ai.interactions.create`, `store: false`).
-- **Actual live Gemini invocations in this run**: `0` (`BLOCKED`).
-- **Free-tier / billing verification**: **BLOCKED / UNVERIFIED** (requires account-owner check in Google AI Studio / Google Cloud Billing once a rotated `GEMINI_API_KEY` is attached).
+- **Model configured & live-verified**: `gemini-3.5-flash-lite` (`@google/genai` `ai.interactions.create`, `store: false`).
+- **Actual live Gemini invocations verified in this run**: `1` (`classifyEvidenceHybrid` novel-phrasing semantic classification, `0` fallback).
+- **Free-tier / billing verification**: **BLOCKED / UNVERIFIED** (requires account-owner check in Google AI Studio / Google Cloud Billing).
 
 ---
 
@@ -96,9 +96,8 @@ Because `GEMINI_API_KEY` is unconfigured (`"GEMINI_API_KEY": false` on `/api/hea
 
 | Check | Result | Details |
 |---|---|---|
-| Development preview URL (`https://ais-dev-wfs2dlhgfpjucf3yqtwbl6-626072849195.asia-southeast1.run.app`) | **PARTIAL / BLOCKED** | Returns HTTP `302` (AI Studio authenticated workspace preview proxy; requires Google account auth, not anonymous judge access). Local `http://127.0.0.1:3000/api/ready` returns `{"ready":false,"mode":"development","blockers":["GEMINI_API_KEY is not configured."]}`. |
-| Public shared/production URL (`https://ais-pre-wfs2dlhgfpjucf3yqtwbl6-626072849195.asia-southeast1.run.app`) | **BLOCKED** | Returns HTTP `404` — production app is not currently published/deployed with `NODE_ENV=production` and `ready: true`. |
-| No-cost Judge Access | **BLOCKED** | Cannot verify anonymous incognito judge access, founder passcode sign-in, or public `/i/:token` interview flow on a live public HTTPS URL until published with `NODE_ENV=production`, `APP_URL`, `GEMINI_API_KEY`, `MONGODB_URI`, `SESSION_SECRET`, and `FOUNDEROPS_ADMIN_PASSCODE`, plus an isolated judge workspace/passcode. |
+| Development preview URL (`https://ais-dev-wfs2dlhgfpjucf3yqtwbl6-626072849195.asia-southeast1.run.app`) | **PARTIAL / BLOCKED** | Local app runtime `http://127.0.0.1:3000/api/ready` returns `{"ready":true,"mode":"development","readiness":{"readyForProduction":true,"missingSecrets":[],"storageReady":true,"geminiReady":true,"blockers":[]}}`; external `ais-dev-...` URL returns HTTP `302` (AI Studio authenticated preview proxy). |
+| Public shared/production URL & Judge Access | **DEFERRED (Phase 13)** | Excluded from current scope per user request ("Do NOT publish or deploy FounderOps. I will handle deployment manually during Phase 13."). |
 
 ---
 

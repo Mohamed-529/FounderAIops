@@ -16,6 +16,7 @@ async function verify() {
     await import('../src/backend/persistence.ts');
   const { createApiApp } = await import('../src/backend/app.ts');
   const { issueSessionToken } = await import('../src/backend/auth.ts');
+  const { runWorkerTick } = await import('../src/backend/worker.ts');
   assert.equal(resolveMongoDbName(), name);
   const reader = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, readConcern: { level: 'majority' } });
   const isolated = reader.db(name);
@@ -75,6 +76,38 @@ async function verify() {
     assert.ok(records.length > (await primary.findOne({ _id: 'primary' }))!.state.graphSnapshots.length);
     assert.equal(new Set(records.map(r => r.version)).size, records.length);
     for (const r of records) assert.ok(verifySnapshot(r));
+
+    // Verify durable background job lease recovery & autonomous expiry persistence across restart
+    const expiredAt = new Date(Date.now() - 60_000).toISOString();
+    const staleJobId = 'JOB-ATLAS-VERIFY-STALE';
+    await dbInstance.closeMongo();
+    assert.ok((await dbInstance.initMongoStorage()).mongoLoadedFromAtlas);
+    dbInstance.commit(db => {
+      const dec = db.decisions.find(d => d.id === 'DEC-03')!;
+      const ev = dec.evidence.find(e => e.accepted && e.status === 'VERIFIED')!;
+      ev.expiresAt = expiredAt;
+      db.jobs.push({
+        id: staleJobId,
+        workspaceId,
+        jobType: 'EXPIRY',
+        status: 'RUNNING',
+        attempts: 1,
+        maxAttempts: 3,
+        leaseExpiresAt: expiredAt,
+        payload: {},
+        createdAt: expiredAt,
+        updatedAt: expiredAt,
+      });
+    });
+    await dbInstance.awaitDurableCommit();
+    await dbInstance.closeMongo();
+    assert.ok((await dbInstance.initMongoStorage()).mongoLoadedFromAtlas);
+    const processed = await runWorkerTick(Date.now());
+    assert.ok(processed >= 1);
+    const afterJob = await primary.findOne({ _id: 'primary' });
+    const recoveredJob = afterJob?.state.jobs.find(j => j.id === staleJobId);
+    assert.equal(recoveredJob?.status, 'COMPLETED');
+    assert.equal(recoveredJob?.attempts, 2);
   } finally {
     server.close();
     await Promise.all([writer.closeMongo(), dbInstance.closeMongo()]);
@@ -85,7 +118,7 @@ async function verify() {
     }
   }
 }
-verify().then(() => console.log('PASS: stale approval rejected and unique signed revisions retained'), err => {
+verify().then(() => console.log('PASS: stale approval, restart recovery, unique snapshots & background jobs verified'), err => {
   console.error('Atlas check did not pass:', err.code ?? err.name);
   process.exitCode = 1;
 });
