@@ -93,9 +93,9 @@ test('research contracts with synthetic provider fixtures, real worker, founder 
     'Example Cold offers UK refrigerated freight software.',
     'Example Fleet operates UK refrigerated freight vehicles.',
   ];
-  const facts = quotes.map((excerpt, page) => ({
+  const facts = quotes.map((_, page) => ({
     page,
-    excerpt,
+    passageId: page * 1000,
     organization: page ? 'Example Fleet' : 'Example Cold',
     kind: page ? 'prospect' : 'competitor',
     stance: 'context',
@@ -122,10 +122,10 @@ test('research contracts with synthetic provider fixtures, real worker, founder 
       gapQuery: 'UK cold storage',
     },
     {
-      facts: [...facts, facts[0], { ...facts[1], excerpt: 'This fabricated quote is not in the source.' }],
+      facts: [...facts, facts[0], { ...facts[1], passageId: 9999 }],
       uncertainty: 'Pricing unknown',
     },
-    { facts, uncertainty: 'Pricing unknown' },
+    { facts: [], uncertainty: 'Pricing unknown' },
     proposal,
     { supports: true, excerpt: answer },
   ];

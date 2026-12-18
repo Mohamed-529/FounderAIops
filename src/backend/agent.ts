@@ -38,6 +38,8 @@ type Progress = {
   providers?: string[];
   pages?: Page[];
   analysis?: Analysis;
+  prior?: Analysis;
+  firstNewPage?: number;
   expanded?: boolean;
 };
 export function qualified(analysis: Analysis) {
@@ -218,8 +220,13 @@ export async function executeAgent(job: StoredJob) {
           if (!state.pages.some((p) => p.hash === page.hash)) state.pages.push(page);
         await checkpoint(state.providers.length === 1 ? 'Buyer discovery' : 'Verifying sources and fit');
       }
-      state.analysis ??= await analyze(permit, context, state.pages);
+      state.analysis ??= await analyze(permit, context, state.pages, state.prior, state.firstNewPage);
+      researchTrace.publish(
+        'analysis retained ' + (state.prior?.facts.length ?? 0) + ' total ' + state.analysis.facts.length,
+      );
       const matches = qualified(state.analysis);
+      const vendors = state.analysis.facts.filter((f) => f.kind === 'competitor').length;
+      researchTrace.publish('qualification competitors ' + vendors + ' independent buyers ' + matches.length);
       const distinct = matches.some((buyer) =>
         state.analysis!.facts.some(
           (f) =>
@@ -251,13 +258,17 @@ export async function executeAgent(job: StoredJob) {
         [
           ...gaps,
           ...(!matches.length ? ['buyer companies'] : []),
-          ...(!distinct ? ['competing providers'] : []),
+          ...(!vendors ? ['competing providers'] : []),
         ].join(' ')
       ).slice(0, 300);
+      state.prior = state.analysis;
+      state.firstNewPage = state.pages.length;
       delete state.analysis;
       await checkpoint('Investigating missing evidence');
     }
     delete state.pages;
+    delete state.prior;
+    delete state.firstNewPage;
     await checkpoint('Designing validation');
     const analysis = state.analysis;
     const proposal = await propose(permit, objective, context, analysis);

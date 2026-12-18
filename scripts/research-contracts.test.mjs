@@ -26,7 +26,8 @@ test('production plan and analysis use structured generateContent requests, with
     assert.equal(schema.$schema, undefined);
     if (contract === analysisSchema) {
       assert.equal(schema.properties.facts.items.properties.page.type, 'integer');
-      assert.ok(schema.properties.facts.items.required.includes('excerpt'));
+      assert.ok(schema.properties.facts.items.required.includes('passageId'));
+      assert.ok(!schema.properties.facts.items.properties.excerpt);
       assert.equal(schema.properties.facts.maxItems, 12);
     }
   }
@@ -60,4 +61,49 @@ test('search configuration is explicit and invalid modes fail closed', () => {
     if (before === undefined) delete process.env.FOUNDEROPS_SEARCH_MODE;
     else process.env.FOUNDEROPS_SEARCH_MODE = before;
   }
+});
+
+test('passage identifiers bind exact source text and cannot cross pages', async () => {
+  const { passages, resolveSelections, hash, mergeAnalysis } = await import('../src/backend/research.ts');
+  const { readFileSync } = await import('node:fs');
+  const pages = ['README.md', 'docs/PRODUCT_SPEC.md'].map((file) => {
+    const content = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+      .replace(/\s+/g, ' ')
+      .slice(0, 5000);
+    return {
+      url: 'https://github.com/Mohamed-529/FounderAIops/blob/main/' + file,
+      content,
+      hash: hash(content),
+      retrieved: new Date().toISOString(),
+    };
+  });
+  const selections = pages.map(({ content }, page) => {
+    const rows = passages(content, page);
+    assert.ok(rows.every((r) => content.includes(r.text) && r.text.length >= 24 && r.text.length <= 420));
+    const passageId = rows.find((r) => r.text.includes('FounderOps')).passageId;
+    return {
+      page,
+      passageId,
+      organization: 'FounderOps',
+      kind: 'problem',
+      stance: 'context',
+      fitTerm: 'FounderOps',
+      relevance: 'documentation',
+    };
+  });
+  const select = (...facts) => resolveSelections({ facts, uncertainty: 'contract test' }, pages);
+  const first = select(selections[0]);
+  assert.equal(resolveSelections({facts:selections,uncertainty:'new pages only'},pages,1).facts.length,1);
+  assert.equal(first.facts.length, 1);
+  const fact = first.facts[0];
+  assert.equal(fact.excerptHash, hash(fact.excerpt));
+  assert.equal(fact.excerpt, pages[0].content.slice(fact.offset, fact.offset + fact.excerpt.length));
+  assert.equal(
+    select({ ...selections[0], page: 1 }, { ...selections[0], fitTerm: 'missing-term-123456' }).facts.length,
+    0,
+  );
+  assert.deepEqual(mergeAnalysis(first, select()).facts, first.facts);
+  const merged = mergeAnalysis(first, select(...selections));
+  assert.equal(merged.facts.length, 2);
+  assert.equal(merged.facts[1].url, pages[1].url);
 });

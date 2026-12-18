@@ -24,10 +24,37 @@ const finding = z.strictObject({
   relevance: text,
   fitTerm: text,
 });
-export const analysisSchema = z.strictObject({
+const evidenceSchema = z.strictObject({
   facts: z.array(finding).max(12),
   uncertainty: text,
 });
+export const analysisSchema = evidenceSchema.extend({
+  facts: z
+    .array(
+      finding.omit({ excerpt: true }).extend({
+        passageId: z.number().int().nonnegative(),
+      }),
+    )
+    .max(12),
+});
+
+// Split only on source boundaries. IDs are unique across the bounded 5,000-character pages.
+export function passages(content: string, page: number) {
+  const rows: { passageId: number; text: string }[] = [];
+  let offset = 0;
+  while (offset < content.length) {
+    let end = Math.min(content.length, offset + 420);
+    if (end < content.length) {
+      const boundary = content.lastIndexOf(' ', end);
+      if (boundary >= offset + 24) end = boundary;
+    }
+    const text = content.slice(offset, end).trim();
+    if (text.length >= 24) rows.push({ passageId: page * 1000 + rows.length, text });
+    offset = end;
+  }
+  return rows;
+}
+
 const experimentSchema = z.strictObject({
   hypothesis: text,
   basis: z.number().int().nonnegative(),
@@ -296,17 +323,27 @@ async function readPages(urls: string[], active: () => boolean) {
   return pages;
 }
 
-export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[]): Analysis {
+export function verifyFacts(data: z.infer<typeof evidenceSchema>, pages: Page[]): Analysis {
   const facts: Fact[] = [];
-  for (const f of analysisSchema.parse(data).facts) {
+  const rejected = { page: 0, excerpt: 0, organization: 0, fitTerm: 0, duplicate: 0, buyerDomain: 0 };
+  for (const f of evidenceSchema.parse(data).facts) {
     const page = pages[f.page];
-    if (
-      !page ||
-      !page.content.includes(f.excerpt) ||
-      !page.content.includes(f.organization) ||
-      !f.excerpt.toLowerCase().includes(f.fitTerm.toLowerCase())
-    )
+    if (!page) {
+      rejected.page++;
       continue;
+    }
+    if (!page.content.includes(f.excerpt)) {
+      rejected.excerpt++;
+      continue;
+    }
+    if (!page.content.includes(f.organization)) {
+      rejected.organization++;
+      continue;
+    }
+    if (!f.excerpt.toLowerCase().includes(f.fitTerm.toLowerCase())) {
+      rejected.fitTerm++;
+      continue;
+    }
     const excerptHash = hash(f.excerpt);
     if (
       facts.some(
@@ -316,8 +353,10 @@ export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[])
             x.kind === 'prospect' &&
             x.organization.toLowerCase() === f.organization.toLowerCase()),
       )
-    )
+    ) {
+      rejected.duplicate++;
       continue;
+    }
     const { content, ...source } = page;
     const channel = content.match(/\b(?:sales|info|contact|hello|business)@[a-z0-9.-]+\.[a-z]{2,}\b/i)?.[0];
     const host = new URL(page.url).hostname;
@@ -334,8 +373,10 @@ export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[])
           .slice(0, -1)
           .some((part) => part.includes(w)),
       )
-    )
+    ) {
+      rejected.buyerDomain++;
       continue;
+    }
     const domain = channel?.split('@')[1].toLowerCase();
     facts.push({
       ...f,
@@ -345,6 +386,7 @@ export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[])
       ...(domain && (host === domain || host.endsWith('.' + domain)) ? { channel } : {}),
     });
   }
+  researchTrace.publish('analysis rejected ' + JSON.stringify(rejected));
   const conflict = facts.some((f) => f.stance === 'contradicts');
   return {
     facts,
@@ -352,21 +394,57 @@ export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[])
   };
 }
 
-export async function analyze(permit: Permit, context: Plan, pages: Page[]) {
+export function resolveSelections(result: z.infer<typeof analysisSchema>, pages: Page[], firstPage = 0): Analysis {
+  const facts: z.infer<typeof finding>[] = [];
+  for (const { passageId, ...fact } of analysisSchema.parse(result).facts) {
+    if (fact.page < firstPage) continue;
+    const page = pages[fact.page];
+    const passage = page && passages(page.content, fact.page).find((row) => row.passageId === passageId);
+    if (passage) facts.push({ ...fact, excerpt: passage.text });
+  }
+  researchTrace.publish('analysis unmatched passage references ' + (result.facts.length - facts.length));
+  return verifyFacts({ facts, uncertainty: result.uncertainty }, pages);
+}
+
+export function mergeAnalysis(previous: Analysis | undefined, next: Analysis): Analysis {
+  if (!previous) return next;
+  const facts = [...previous.facts];
+  for (const fact of next.facts) {
+    if (
+      !facts.some(
+        (other) =>
+          other.excerptHash === fact.excerptHash ||
+          (fact.kind === 'prospect' &&
+            other.kind === 'prospect' &&
+            other.organization.toLowerCase() === fact.organization.toLowerCase()),
+      )
+    )
+      facts.push(fact);
+  }
+  return { facts, uncertainty: [...new Set([previous.uncertainty, next.uncertainty])].join(' ') };
+}
+
+export async function analyze(permit: Permit, context: Plan, pages: Page[], prior?: Analysis, start = 0) {
   if (!pages.length) {
     researchTrace.publish('analysis skipped, no accessible business pages');
     return { facts: [], uncertainty: 'No accessible business pages' };
   }
+  const input = pages.map((p, page) => ({ url: p.url, page, passages: passages(p.content, page) }));
+  const firstPage = start > 0 && start < input.length ? start : 0;
   const result = await reason(
     'analysis',
     permit,
     analysisSchema,
-    'Identify direct competitors, pricing, market problems, segments and prospective buyers matching the profile. Only qualify a prospect on its own website with explicit industry and geographic fit. Identify conflicts, ads and weak sources in uncertainty. Use zero-based page, exact organization name from page and verbatim contiguous excerpt containing a specific fitTerm. Explain relevance. Never treat marketing as demand.',
-    { context, pages: pages.map((p) => ({ url: p.url, content: p.content })) },
+    'Prioritize direct competitors and independent prospective buyers matching the profile, then pricing, market problems and segments. Only qualify a prospect on its own website with explicit industry and geographic fit. Identify conflicts, ads and weak sources in uncertainty. Copy the numeric page and passageId exactly from the supplied record. Use the exact organization spelling appearing on that page, without inferred suffixes. For prospects use the company brand matching its domain. Copy fitTerm as a literal substring from the selected passage. Explain relevance. Never treat marketing as demand.',
+    {
+      context,
+      alreadyVerified: prior?.facts.map((f) => f.kind),
+      pages: input.slice(firstPage),
+    },
   );
-  const verified = verifyFacts(result, pages);
+  const verified = resolveSelections(result, pages, firstPage);
   researchTrace.publish('analysis exact excerpts ' + verified.facts.length + ' of ' + result.facts.length);
-  return verified;
+  return mergeAnalysis(prior, verified);
 }
 
 export async function propose(permit: Permit, objective: string, context: Plan, analysis: Analysis) {
