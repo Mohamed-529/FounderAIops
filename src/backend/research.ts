@@ -233,14 +233,38 @@ export function plan(permit: Permit, objective: string) {
     'planning',
     permit,
     planSchema,
-    'Identify ideal customers and constraints, using unknown for unstated values. Plan three public business searches for competitor pricing, potential buyer organizations and missing or contrary evidence. Exclude private data.',
+    'Identify ideal customers and constraints, using unknown for unstated values. Plan three public business searches for competitor pricing, potential buyer organizations and missing or contrary evidence. Use a short operating business category for profile. customerQuery must search for the buyers own services and geography in their trade vocabulary, omitting the product being validated, vendors, directories and listicles. Exclude private data.',
     { objective },
   );
 }
 
-async function discover(permit: Permit, query: string) {
+export type Focus = 'buyer' | 'vendor' | 'gaps';
+export function discoveryRequest(plan: Plan, index: number, focus: Focus, pages: Page[]) {
+  const recovery = index >= 3;
+  const role = index === 0 ? 'vendor' : index === 1 ? 'buyer' : focus;
+  const location = /^unknown$/i.test(plan.geography) ? '' : plan.geography;
+  const query =
+    role === 'buyer'
+      ? [
+          plan.customerQuery,
+          location + ' ' + plan.profile + ' "our services"',
+          '"about us" ' + plan.customerQuery,
+        ][Math.min(index - 1, 2)]
+      : role === 'vendor'
+        ? index === 0
+          ? plan.marketQuery
+          : (recovery ? 'solutions ' : 'providers ') + plan.marketQuery
+        : plan.gapQuery;
+  const excluded =
+    index >= 2 && role !== 'gaps'
+      ? [...new Set(pages.map((p) => new URL(p.url).hostname.replace(/^www\./, '')))]
+      : [];
+  return { query: query.trim().slice(0, 300), role, excluded };
+}
+
+async function discover(permit: Permit, query: string, excluded: string[]) {
   if (searchMode() === 'tavily-first')
-    return fallbackSearch(permit, query, new ResearchError('Tavily key required', false), true);
+    return fallbackSearch(permit, query, new ResearchError('Tavily key required', false), true, excluded);
   try {
     const candidate = await gemini(
       'discovery',
@@ -258,11 +282,17 @@ async function discover(permit: Permit, query: string) {
   } catch (error) {
     if (error instanceof ResearchError && !error.retryable && !error.message.startsWith(operations.discovery))
       throw error;
-    return fallbackSearch(permit, query, error);
+    return fallbackSearch(permit, query, error, false, excluded);
   }
 }
 
-async function fallbackSearch(permit: Permit, query: string, error: unknown, primary = false) {
+async function fallbackSearch(
+  permit: Permit,
+  query: string,
+  error: unknown,
+  primary = false,
+  excluded: string[] = [],
+) {
   const key = process.env.TAVILY_API_KEY;
   if (!key) throw error;
 
@@ -271,18 +301,24 @@ async function fallbackSearch(permit: Permit, query: string, error: unknown, pri
     permit,
     'https://api.tavily.com/search',
     { Authorization: 'Bearer ' + key },
-    { query, search_depth: 'basic', max_results: 4, include_answer: false },
+    {
+      query,
+      search_depth: 'basic',
+      max_results: 4,
+      ...(excluded.length ? { exclude_domains: excluded } : {}),
+      include_answer: false,
+    },
   );
   const results = z.array(z.object({ url: z.string() })).safeParse(data?.results);
   if (!results.success) throw new ResearchError('Tavily search schema rejected');
   return { provider: 'Tavily', urls: results.data.map((r) => r.url) };
 }
 
-export async function research(permit: Permit, query: string, active: () => boolean) {
-  let result = await discover(permit, query);
+export async function research(permit: Permit, query: string, active: () => boolean, excluded: string[] = []) {
+  let result = await discover(permit, query, excluded);
   let pages = await readPages(result.urls, active);
   if (!pages.length && result.provider === 'Google Search' && process.env.TAVILY_API_KEY && active()) {
-    result = await fallbackSearch(permit, query, new ResearchError('No accessible citations'));
+    result = await fallbackSearch(permit, query, new ResearchError('No accessible citations'), false, excluded);
     pages = await readPages(result.urls, active);
   }
   researchTrace.publish('retrieval ' + result.provider + ' verified pages ' + pages.length);
@@ -424,7 +460,15 @@ export function mergeAnalysis(previous: Analysis | undefined, next: Analysis): A
   return { facts, uncertainty: [...new Set([previous.uncertainty, next.uncertainty])].join(' ') };
 }
 
-export async function analyze(permit: Permit, context: Plan, pages: Page[], prior?: Analysis, start = 0) {
+export async function analyze(
+  permit: Permit,
+  context: Plan,
+  pages: Page[],
+  prior?: Analysis,
+  start = 0,
+  objective = '',
+  focus?: Focus,
+) {
   if (!pages.length) {
     researchTrace.publish('analysis skipped, no accessible business pages');
     return { facts: [], uncertainty: 'No accessible business pages' };
@@ -435,13 +479,16 @@ export async function analyze(permit: Permit, context: Plan, pages: Page[], prio
     'analysis',
     permit,
     analysisSchema,
-    'Prioritize direct competitors and independent prospective buyers matching the profile, then pricing, market problems and segments. Only qualify a prospect on its own website with explicit industry and geographic fit. Identify conflicts, ads and weak sources in uncertainty. Copy the numeric page and passageId exactly from the supplied record. Use the exact organization spelling appearing on that page, without inferred suffixes. For prospects use the company brand matching its domain. Copy fitTerm as a literal substring from the selected passage. Explain relevance. Never treat marketing as demand.',
+    'A competitor sells a substitute for the proposed product. An operator providing the target customers own services can be a prospect, even if it competes with other buyers. Prioritize the requested focus when supported. Never infer interest or assign roles from search intent alone. Prioritize direct competitors and independent prospective buyers matching the profile, then pricing, market problems and segments. Only qualify a prospect on its own website with explicit industry and geographic fit. Identify conflicts, ads and weak sources in uncertainty. Copy the numeric page and passageId exactly from the supplied record. Use the exact organization spelling appearing on that page, without inferred suffixes. For prospects use the company brand matching its domain. Copy fitTerm as a literal substring from the selected passage. Explain relevance. Never treat marketing as demand.',
     {
       context,
+      objective,
+      focus,
       alreadyVerified: prior?.facts.map((f) => f.kind),
       pages: input.slice(firstPage),
     },
   );
+  researchTrace.publish('analysis proposed prospects ' + result.facts.filter((f) => f.kind === 'prospect').length);
   const verified = resolveSelections(result, pages, firstPage);
   researchTrace.publish('analysis exact excerpts ' + verified.facts.length + ' of ' + result.facts.length);
   return mergeAnalysis(prior, verified);

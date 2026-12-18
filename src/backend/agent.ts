@@ -3,6 +3,8 @@ import { dbInstance, type AppDatabase, type StoredJob } from './persistence.ts';
 import { reserveAI } from './founders.ts';
 import {
   plan,
+  discoveryRequest,
+  type Focus,
   research,
   analyze,
   propose,
@@ -41,6 +43,8 @@ type Progress = {
   prior?: Analysis;
   firstNewPage?: number;
   expanded?: boolean;
+  focus?: Focus;
+  recovery?: boolean;
 };
 export function qualified(analysis: Analysis) {
   const competitors = analysis.facts.filter((f) => f.kind === 'competitor');
@@ -210,17 +214,30 @@ export async function executeAgent(job: StoredJob) {
     const context = state.context;
     state.pages ??= [];
     state.providers ??= [];
-    const queries = [context.marketQuery, context.customerQuery, context.gapQuery];
     while (true) {
-      while (state.providers.length < (state.expanded ? 3 : 2)) {
-        researchTrace.publish('discovery query ' + (state.providers.length + 1));
-        const result = await research(permit, queries[state.providers.length], active);
+      while (state.providers.length < (state.recovery ? 4 : state.expanded ? 3 : 2)) {
+        const index = state.providers.length;
+        const { query, role, excluded } = discoveryRequest(context, index, state.focus ?? 'gaps', state.pages);
+        researchTrace.publish(
+          'discovery query ' + (index + 1) + ' focus ' + role + ' excluded domains ' + excluded.length,
+        );
+        const result = await research(permit, query, active, excluded);
         state.providers.push(result.provider);
         for (const page of result.pages)
           if (!state.pages.some((p) => p.hash === page.hash)) state.pages.push(page);
         await checkpoint(state.providers.length === 1 ? 'Buyer discovery' : 'Verifying sources and fit');
       }
-      state.analysis ??= await analyze(permit, context, state.pages, state.prior, state.firstNewPage);
+      if (state.prior && state.focus !== 'gaps' && state.firstNewPage === state.pages.length)
+        state.analysis = state.prior;
+      state.analysis ??= await analyze(
+        permit,
+        context,
+        state.pages,
+        state.prior,
+        state.firstNewPage,
+        objective,
+        state.focus,
+      );
       researchTrace.publish(
         'analysis retained ' + (state.prior?.facts.length ?? 0) + ' total ' + state.analysis.facts.length,
       );
@@ -242,29 +259,24 @@ export async function executeAgent(job: StoredJob) {
           state.analysis.uncertainty = 'Missing: ' + gaps.join(', ') + '. ' + state.analysis.uncertainty;
         break;
       }
-      if (state.expanded) {
-        // A retry must refetch inaccessible pages rather than replaying an empty checkpoint.
-        if (!state.pages.length) {
-          state.providers = [];
-          delete state.analysis;
-          await checkpoint('Retrying inaccessible sources');
-        }
+      if (state.expanded && !state.pages.length) {
+        state.providers = [];
+        delete state.analysis;
+        await checkpoint('Retrying inaccessible sources');
         throw new ResearchError('Insufficient independent competitor or buyer evidence');
       }
+      if (state.recovery) throw new ResearchError('Insufficient independent competitor or buyer evidence', false);
+      // Persist the next search intent before yielding to the worker retry.
+      state.recovery = !!state.expanded;
       state.expanded = true;
-      context.gapQuery = (
-        context.gapQuery +
-        ' ' +
-        [
-          ...gaps,
-          ...(!matches.length ? ['buyer companies'] : []),
-          ...(!vendors ? ['competing providers'] : []),
-        ].join(' ')
-      ).slice(0, 300);
+      state.focus = !matches.length ? 'buyer' : !vendors ? 'vendor' : 'gaps';
+      if (state.focus === 'gaps') context.gapQuery = (gaps.join(' ') + ' ' + context.gapQuery).slice(0, 300);
       state.prior = state.analysis;
       state.firstNewPage = state.pages.length;
       delete state.analysis;
       await checkpoint('Investigating missing evidence');
+      if (state.recovery && job.attempts < job.maxAttempts)
+        throw new ResearchError('Insufficient evidence, scheduled fresh targeted search');
     }
     delete state.pages;
     delete state.prior;

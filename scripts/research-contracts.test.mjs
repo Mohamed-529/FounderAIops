@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   generationBody,
+  discoveryRequest,
   planSchema,
   analysisSchema,
   providerLabel,
@@ -93,7 +94,7 @@ test('passage identifiers bind exact source text and cannot cross pages', async 
   });
   const select = (...facts) => resolveSelections({ facts, uncertainty: 'contract test' }, pages);
   const first = select(selections[0]);
-  assert.equal(resolveSelections({facts:selections,uncertainty:'new pages only'},pages,1).facts.length,1);
+  assert.equal(resolveSelections({ facts: selections, uncertainty: 'new pages only' }, pages, 1).facts.length, 1);
   assert.equal(first.facts.length, 1);
   const fact = first.facts[0];
   assert.equal(fact.excerptHash, hash(fact.excerpt));
@@ -106,4 +107,26 @@ test('passage identifiers bind exact source text and cannot cross pages', async 
   const merged = mergeAnalysis(first, select(...selections));
   assert.equal(merged.facts.length, 2);
   assert.equal(merged.facts[1].url, pages[1].url);
+});
+
+test('missing buyers redirect the gap search and recovery to new operator sites', () => {
+  const plan = {
+    marketQuery: 'monitoring vendors',
+    customerQuery: 'UK refrigerated haulage',
+    gapQuery: 'monitoring prices',
+    profile: 'cold chain carriers',
+    geography: 'UK',
+  };
+  const pages = [{ url: 'https://www.vendor.example/products' }, { url: 'https://vendor.example/' }];
+  assert.equal(discoveryRequest(plan, 1, 'gaps', pages).query, plan.customerQuery);
+  const targeted = discoveryRequest(plan, 2, 'buyer', pages);
+  assert.match(targeted.query, /UK cold chain carriers/);
+  assert.deepEqual(targeted.excluded, ['vendor.example']);
+  pages.push({ url: 'https://directory.example/list' });
+  const retry = discoveryRequest(plan, 3, 'buyer', pages);
+  assert.notEqual(retry.query, targeted.query);
+  assert.match(retry.query, /UK refrigerated haulage/);
+  assert.deepEqual(retry.excluded, ['vendor.example', 'directory.example']);
+  assert.match(discoveryRequest(plan, 2, 'vendor', pages).query, /monitoring vendors/);
+  assert.equal(discoveryRequest(plan, 2, 'gaps', pages).query, plan.gapQuery);
 });
