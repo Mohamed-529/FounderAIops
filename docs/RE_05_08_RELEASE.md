@@ -77,3 +77,17 @@ node --import tsx scripts/verify-combined.mjs --research
 ```
 
 This uses real search, model and Atlas services when available, with scripted consenting test answers. Confirm real returned source relevance separately using a private test founder. Verify production readiness and judge access on an authorized target before submission. No public deployment or email transmission is part of this release.
+
+### Live research diagnostic run
+
+Owner diagnostics established normal Gemini generation, standalone Tavily search and Atlas connectivity. Google grounding returned HTTP 429. The historical generic provider 503 cannot be attributed retrospectively. The shared error originated from either Gemini generateContent or Tavily search. Individual website retrieval failures followed a different path. This flow uses generateContent candidate text, not the Interactions output field.
+
+With Node 24 and dependencies installed, run from the project root on a test-authorized Atlas account with free-tier capacity:
+
+```powershell
+node --import tsx scripts/verify-combined.mjs --research --tavily-first --isolated-drop
+```
+
+The research parent reads allowlisted .env keys, with exported values taking precedence. The flags bypass Google grounding and select a fresh temporary database, overriding any deployed database name. Cleanup requires the matching ownership marker. No email is sent. The interview uses scripted participant answers. The search and model calls require actual providers. No live pass was established in the cloud checkout.
+
+Set FOUNDEROPS_SEARCH_MODE=tavily-first for the application to use this routing. The default google-first can fall back to Tavily. Gemini still performs planning, analysis, experiment design and signal checking. Transient research requests have at most three attempts per job attempt, with one- and two-second waits. Each consumes a quota reservation. The verifier follows at most two durable job attempts. Authentication, invalid requests and exhausted quota are not retried against the same provider. Public completion evaluation retains its separate single reservation. Trace messages identify the provider, stage, HTTP status and JSON validation result. SOURCE lines show verified public names and citations with query parameters removed. Source matching checks text provenance, not commercial intent.

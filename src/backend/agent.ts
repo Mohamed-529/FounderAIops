@@ -9,6 +9,7 @@ import {
   hash,
   objectiveSchema,
   ResearchError,
+  researchTrace,
   type Plan,
   type Page,
   type Analysis,
@@ -169,13 +170,13 @@ export async function executeAgent(job: StoredJob) {
     );
   const active = () => !!locate(dbInstance.getDb());
   const permit = async (fallback = false) => {
-    if (!active() || !reserveAI(workspaceId)) throw new ResearchError('Quota exhausted or lease inactive');
+    if (!active() || !reserveAI(workspaceId)) throw new ResearchError('Quota exhausted or lease inactive', false);
     if (fallback) {
       const day = new Date().toISOString().slice(0, 10);
       dbInstance.commit(
         (db) => {
           const count = db.searchUsage?.day === day ? db.searchUsage.count : 0;
-          if (count >= 25) throw new ResearchError('Daily fallback search cap reached');
+          if (count >= 25) throw new ResearchError('Daily Tavily search cap reached', false);
           db.searchUsage = { day, count: count + 1 };
         },
         { requireCurrentRevision: true },
@@ -210,6 +211,7 @@ export async function executeAgent(job: StoredJob) {
     const queries = [context.marketQuery, context.customerQuery, context.gapQuery];
     while (true) {
       while (state.providers.length < (state.expanded ? 3 : 2)) {
+        researchTrace.publish('discovery query ' + (state.providers.length + 1));
         const result = await research(permit, queries[state.providers.length], active);
         state.providers.push(result.provider);
         for (const page of result.pages)
@@ -281,10 +283,9 @@ export async function executeAgent(job: StoredJob) {
     );
   } catch (error) {
     if (active()) {
-      const failed = dbInstance.failJobWithRetry(
-        id,
-        error instanceof ResearchError ? error.message : 'Research failed or timed out',
-      );
+      const reason = error instanceof ResearchError ? error.message : 'Research failed or timed out';
+      researchTrace.publish('worker attempt ' + job.attempts + ' ' + reason);
+      const failed = dbInstance.failJobWithRetry(id, reason, !(error instanceof ResearchError) || error.retryable);
       if (failed?.status === 'FAILED')
         dbInstance.commit((db) => {
           const target = db.jobs.find((j) => j.id === id && j.workspaceId === workspaceId);

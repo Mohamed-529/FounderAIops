@@ -1705,14 +1705,14 @@ export class PersistentDatabase {
     return target;
   }
 
-  public failJobWithRetry(jobId: string, errorMessage: string): StoredJob | null {
+  public failJobWithRetry(jobId: string, errorMessage: string, retry = true): StoredJob | null {
     let target: StoredJob | null = null;
     this.commit((db) => {
       const job = db.jobs.find((j) => j.id === jobId);
       if (!job) return;
       job.error = errorMessage;
       job.leaseExpiresAt = undefined;
-      job.status = job.attempts >= job.maxAttempts ? 'FAILED' : 'PENDING';
+      job.status = !retry || job.attempts >= job.maxAttempts ? 'FAILED' : 'PENDING';
       job.updatedAt = new Date().toISOString();
       target = job;
     });

@@ -1,5 +1,7 @@
-// Run with node --import tsx scripts/verify-combined.mjs. No dotenv or server.ts boot.
+// Run with node --import tsx scripts/verify-combined.mjs. Research mode reads allowlisted .env keys only.
 import { createHash, randomUUID } from 'node:crypto';
+import { readFileSync, existsSync } from 'node:fs';
+import { parse } from 'dotenv';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { MongoClient } from 'mongodb';
@@ -12,6 +14,32 @@ const researchMode = process.argv.includes('--research');
 if (researchMode && (local || process.argv.includes('--two-founders'))) {
   console.error('Use --research alone for the live research check.');
   process.exit(2);
+}
+if (researchMode && !process.send) {
+  // Never import a deployment database name, APP_URL or cleanup flag from .env.
+  const file = new URL('../.env', import.meta.url);
+  const settings = existsSync(file) ? parse(readFileSync(file)) : {};
+  for (const key of ['GEMINI_API_KEY','TAVILY_API_KEY','MONGODB_URI','FOUNDEROPS_SEARCH_MODE',
+    'FOUNDEROPS_AI_PER_DAY','FOUNDEROPS_AI_GLOBAL_PER_DAY']) {
+    if (!env[key] && settings[key]) env[key] = settings[key];
+  }
+  if (process.argv.includes('--tavily-first')) env.FOUNDEROPS_SEARCH_MODE = 'tavily-first';
+  if (process.argv.includes('--isolated-drop')) {
+    env.MONGODB_DB_NAME = 'fo_e2e_' + randomUUID().replaceAll('-', '').slice(0, 24);
+    env.FOUNDEROPS_ALLOW_TEMP_DROP = 'yes';
+  }
+  const mode = env.FOUNDEROPS_SEARCH_MODE?.trim().toLowerCase() || 'google-first';
+  if (!['google-first','tavily-first'].includes(mode)) {
+    console.error('BLOCKED invalid FOUNDEROPS_SEARCH_MODE');
+    process.exit(2);
+  }
+  const required = ['GEMINI_API_KEY','MONGODB_URI',...(mode==='tavily-first'?['TAVILY_API_KEY']:[])];
+  const missing = required.filter(k => !env[k]?.trim());
+  if (missing.length) {
+    console.error('BLOCKED missing',missing.join(', '));
+    process.exit(2);
+  }
+  console.log('Search mode',mode);
 }
 const multi = researchMode || local || process.argv.includes('--two-founders');
 if (local) {
@@ -55,6 +83,8 @@ async function runProcess(replay, founders) {
   let result, failure;
   child.on('message', msg => {
     if (msg.failure) failure = msg.failure;
+    if (msg.trace) console.log('TRACE',msg.trace);
+    if (msg.source) console.log('SOURCE',JSON.stringify(msg.source));
     if (msg.pass) pass(msg.pass);
     if (msg.stage) stage = msg.stage;
     if (msg.result) result = msg.result;
@@ -137,6 +167,10 @@ async function supervise() {
 async function application(previous, founders) {
   const mark = stage => process.send({ stage });
   const stages = founders.map(() => previous ? 'login' : 'authentication');
+  if (researchMode) {
+    const { researchTrace } = await import('../src/backend/research.ts');
+    researchTrace.subscribe(trace => process.send({trace}));
+  }
   mark('isolated API startup');
   const { dbInstance, resolveMongoDbName } = await import('../src/backend/persistence.ts');
   const { createApiApp } = await import('../src/backend/app.ts');
@@ -181,23 +215,35 @@ async function application(previous, founders) {
           objective: 'Validate refrigerated fleet temperature monitoring software for UK cold chain hauliers. Test willingness to pay for a pilot. Research competitors and UK refrigerated freight operators.'
         });
         const { runResearchTick } = await import('../src/backend/worker.ts');
-        await runResearchTick();
-        const result = await api('research');
-        const item = result.studies.find(s => s.study.jobId === queued.id);
-        if (!item) {
-          const reason = result.jobs.find(j => j.id === queued.id)?.error;
-          // Only expose fixed categories from the disposable worker.
-          const safe = /^Provider HTTP [0-9]{3}$/.test(reason) ? reason :
-            ['Gemini output failed schema validation', 'No grounded citations',
-             'Insufficient independent competitor or buyer evidence', 'Quota exhausted or lease inactive',
-             'Invalid hypothesis citation or question'].includes(reason) ? reason : 'worker incomplete';
-          throw new VerificationFailure(safe);
+        let item;
+        for (let attempt=1; attempt<=2; attempt++) {
+          await runResearchTick();
+          const result = await api('research');
+          item = result.studies.find(s => s.study.jobId === queued.id);
+          if (item) break;
+          const job = result.jobs.find(j => j.id === queued.id);
+          if (job?.status !== 'PENDING' || attempt===2) break;
+          process.send({trace:'retrying persisted research job in 4000ms'});
+          await new Promise(resolve => setTimeout(resolve,4000));
         }
+        if (!item) throw new VerificationFailure('research worker incomplete, see TRACE above');
         const d = await decision(item.decisionId);
         check(d.status === 'NEEDS REVIEW' && !d.acceptanceCriteria[0].currentCount);
         check(item.study.drafts.length && item.study.facts.some(f => f.kind === 'competitor'));
         check(item.study.facts.every(f => hash(f.excerpt) === f.excerptHash &&
           d.evidence.some(e => e.source === f.url && e.quote === f.excerpt && !e.accepted)));
+        for (const fact of item.study.facts) {
+          const buyer = item.study.drafts.some(draft=>draft.organization===fact.organization && draft.source===fact.url);
+          if (fact.kind!=='competitor' && !(fact.kind==='prospect' && buyer)) continue;
+          const url = new URL(fact.url);
+          if (url.protocol!=='https:' || url.username || url.password) continue;
+          // Only public labels and citation paths, never raw provider text or query tokens.
+          const organization = /^[\p{L}\p{N} .,&()'’–-]{2,100}$/u.test(fact.organization) ? fact.organization : url.hostname;
+          const citation = url.origin + url.pathname.replace(/[^/]{48,}/g,'[redacted]');
+          const source = {kind:fact.kind,organization,citation,retrieved:fact.retrieved,excerptHash:fact.excerptHash};
+          if (![env.GEMINI_API_KEY,env.TAVILY_API_KEY,env.MONGODB_URI].some(key=>key && JSON.stringify(source).includes(key)))
+            process.send({source});
+        }
         report('verified research and buyer qualification, excerpts ' + item.study.facts.length);
         mark('isolation and launch');
         const second = await api('auth/register', { founderName:'Control', email:secret()+'@example.org', password:secret() });
@@ -224,6 +270,7 @@ async function application(previous, founders) {
           if (step <= 3) check(r.adaptiveSource === 'gemini' && r.nextQuestion && r.nextQuestion !== question);
           question = r.nextQuestion;
         }
+        mark('interview completion and Gemini signal evaluation');
         await api(path+'/complete',{organizationName:'Synthetic test fleet'});
         mark('evaluation, judgment and withdrawal');
         const reviewed = await decision(d.id);
