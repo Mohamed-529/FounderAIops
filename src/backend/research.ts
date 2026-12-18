@@ -103,9 +103,19 @@ export function searchMode() {
 }
 
 // Never include provider text, prompts, response bodies, headers or URLs in diagnostics.
-export function retryDelay(status: number, attempt: number) {
+export function retryDelay(status: number, attempt: number, retryAfter?: string | null, now = Date.now()) {
   if (![0, 408, 500, 502, 503, 504].includes(status) || attempt >= 3) return 0;
-  return 1000 * 2 ** (attempt - 1);
+  const base = (status === 503 ? 5000 : 1000) * 2 ** (attempt - 1);
+  if (status !== 503 || !retryAfter) return base;
+  const hint = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - now;
+  return Number.isFinite(hint) ? Math.min(30000, Math.max(base, hint)) : base;
+}
+
+// Derive the cooldown from the durable failure timestamp, including after a restart.
+export function researchCooldown(error?: string, updatedAt?: string, now = Date.now()) {
+  if (!error?.endsWith('HTTP 503 UNAVAILABLE')) return 0;
+  const failedAt = updatedAt ? Date.parse(updatedAt) : now;
+  return Number.isFinite(failedAt) ? Math.max(0, Math.min(30000, failedAt + 30000 - now)) : 0;
 }
 export function providerLabel(operation: Operation, status: number, attempt: number) {
   const category =
@@ -134,6 +144,7 @@ async function request(
     // Recheck durable quota and lease for every outbound attempt.
     await permit(tavily);
     let status = 0;
+    let retryAfter: string | null = null;
     let label = operations[operation] + ' attempt ' + attempt;
     try {
       const response = await fetch(url, {
@@ -144,6 +155,7 @@ async function request(
         body: serialized,
       });
       status = response.status;
+      if (status === 503) retryAfter = response.headers.get('retry-after');
       label = providerLabel(operation, status, attempt);
       if (response.ok) {
         const data = await response.json();
@@ -155,7 +167,7 @@ async function request(
       label += error instanceof Error && error.name === 'TimeoutError' ? ' timeout' : ' network or invalid JSON';
     }
     // Evaluation uses a single pre-reserved slot in the public completion handler.
-    const delay = operation === 'evaluation' ? 0 : retryDelay(status, attempt);
+    const delay = operation === 'evaluation' ? 0 : retryDelay(status, attempt, retryAfter);
     researchTrace.publish(label + (delay ? ' retry in ' + delay + 'ms' : ''));
     if (!delay) throw new ResearchError(label, retryDelay(status, 1) > 0);
     await new Promise((resolve) => setTimeout(resolve, delay));

@@ -1,3 +1,4 @@
+import { researchCooldown } from './research.ts';
 import { executeAgent } from './agent.ts';
 import crypto from 'node:crypto';
 import { dbInstance } from './persistence.ts';
@@ -53,7 +54,7 @@ export async function runResearchTick() {
   if (researching) return;
   researching=true;
   try {
-    const candidate=dbInstance.getDb().jobs.find(j=>j.jobType==='RESEARCH' && j.status==='PENDING' && j.attempts<j.maxAttempts);
+    const candidate=dbInstance.getDb().jobs.find(j=>j.jobType==='RESEARCH' && j.status==='PENDING' && j.attempts<j.maxAttempts && !researchCooldown(j.error, j.updatedAt));
     if (!candidate) return;
     const job=dbInstance.claimNextJob(candidate.workspaceId,420_000,candidate.id);
     if (!job) return;

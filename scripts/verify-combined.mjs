@@ -215,6 +215,7 @@ async function application(previous, founders) {
           objective: 'Validate refrigerated fleet temperature monitoring software for UK cold chain hauliers. Test willingness to pay for a pilot. Research competitors and UK refrigerated freight operators.'
         });
         const { runResearchTick } = await import('../src/backend/worker.ts');
+        const { researchCooldown } = await import('../src/backend/research.ts');
         let item;
         for (let attempt=1; attempt<=2; attempt++) {
           await runResearchTick();
@@ -223,8 +224,9 @@ async function application(previous, founders) {
           if (item) break;
           const job = result.jobs.find(j => j.id === queued.id);
           if (job?.status !== 'PENDING' || attempt===2) break;
-          process.send({trace:'retrying persisted research job in 4000ms'});
-          await new Promise(resolve => setTimeout(resolve,4000));
+          const wait = researchCooldown(job.error) || 4000;
+          process.send({trace:'retrying persisted research job in ' + wait + 'ms'});
+          await new Promise(resolve => setTimeout(resolve,wait));
         }
         if (!item) throw new VerificationFailure('research worker incomplete, see TRACE above');
         const d = await decision(item.decisionId);

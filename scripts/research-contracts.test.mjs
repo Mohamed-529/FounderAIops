@@ -7,6 +7,7 @@ import {
   analysisSchema,
   providerLabel,
   retryDelay,
+  researchCooldown,
   searchMode,
 } from '../src/backend/research.ts';
 
@@ -44,7 +45,7 @@ test('a 503 identifies the specific operation and transient attempts are bounded
   assert.match(labels[3], /fallback Tavily search/);
   assert.deepEqual(
     [1, 2, 3].map((n) => retryDelay(503, n)),
-    [1000, 2000, 0],
+    [5000, 10000, 0],
   );
   for (const code of [400, 401, 403, 404, 429]) assert.equal(retryDelay(code, 1), 0);
 });
@@ -129,4 +130,19 @@ test('missing buyers redirect the gap search and recovery to new operator sites'
   assert.deepEqual(retry.excluded, ['vendor.example', 'directory.example']);
   assert.match(discoveryRequest(plan, 2, 'vendor', pages).query, /monitoring vendors/);
   assert.equal(discoveryRequest(plan, 2, 'gaps', pages).query, plan.gapQuery);
+});
+
+test('503 respects bounded Retry-After and durable cooldown without blocking unrelated jobs', () => {
+  const now = Date.UTC(2026, 0, 1);
+  assert.equal(retryDelay(503, 1, '20'), 20000);
+  assert.equal(retryDelay(503, 2, new Date(now + 18000).toUTCString(), now), 18000);
+  assert.equal(retryDelay(503, 1, '900'), 30000);
+  assert.equal(retryDelay(503, 1, 'invalid'), 5000);
+  assert.equal(retryDelay(503, 3, '20'), 0);
+  const label = providerLabel('analysis', 503, 3);
+  const stamp = new Date(now).toISOString();
+  assert.equal(researchCooldown(label), 30000);
+  assert.equal(researchCooldown(label, stamp, now + 7000), 23000);
+  assert.equal(researchCooldown(label, stamp, now + 30000), 0);
+  assert.equal(researchCooldown('Insufficient evidence', stamp, now), 0);
 });
