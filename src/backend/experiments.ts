@@ -114,7 +114,7 @@ export function ensureRevalidationExperimentDraft(
       e.workspaceId === decision.workspaceId &&
       e.linkedDecisionId === decision.id &&
       e.linkedCriterionId === criterionId &&
-      (e.status === 'AWAITING APPROVAL' || e.status === 'RUNNING')
+      (e.study || e.status === 'AWAITING APPROVAL' || e.status === 'RUNNING')
   );
   if (existing) return;
 
@@ -411,10 +411,13 @@ export function completeInterviewSession(
     });
 
     targetSession.linkedEvidenceId = newEvidenceId;
+    if (exp.study) targetSession.answerHash = dec.evidence[0].versionHash;
     targetSession.countedAsVerifiedEvidence = isVerified;
 
     const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
-    if (criterion && isVerified) {
+    const researchCriterion = db.experiments.some(e => e.study && e.workspaceId === dec.workspaceId &&
+      e.linkedDecisionId === dec.id && e.linkedCriterionId === exp.linkedCriterionId);
+    if (criterion && isVerified && (!researchCriterion || exp.study)) {
       criterion.currentCount = criterion.currentCount + 1;
       if (criterion.currentCount >= criterion.requiredCount) {
         criterion.status = 'PASS';
@@ -494,14 +497,16 @@ export function withdrawParticipantSession(token: string): { success: boolean; e
     }
 
     const criterion = dec.acceptanceCriteria.find((ac) => ac.id === exp.linkedCriterionId);
-    if (criterion && wasLinkedEvCurrentlyActive) {
+    const researchCriterion = db.experiments.some(e => e.study && e.workspaceId === dec.workspaceId &&
+      e.linkedDecisionId === dec.id && e.linkedCriterionId === exp.linkedCriterionId);
+    if (criterion && wasLinkedEvCurrentlyActive && (!researchCriterion || (exp.study && exp.activeToken === token))) {
       criterion.currentCount = Math.max(0, criterion.currentCount - 1);
       if (criterion.currentCount < criterion.requiredCount) {
         criterion.status = 'FAIL';
         dec.status = 'REVALIDATION';
         criterion.causalSummary = `${criterion.id} REOPENED: Participant withdrew interview session.`;
         for (const asm of dec.assumptions) {
-          if (textReferencesId(asm.detail, criterion.id)) asm.status = 'AT RISK';
+          if (exp.study || textReferencesId(asm.detail, criterion.id)) asm.status = 'AT RISK';
         }
         propagateDecisionCascade(db, dec);
         ensureRevalidationExperimentDraft(db, dec, criterion.id);

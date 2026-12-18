@@ -44,6 +44,7 @@ const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 ];
 
 const CONTRADICTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'negated_willingness', regex: /\b(?:not\s+(?:at\s+all\s+)?willing|no\s+longer\s+willing|unwilling|(?:is|are|was|were)n['’]t\s+willing)\s+to\s+(?:pay|buy|pilot|commit|subscribe|participate|proceed|sign|join)\b/i },
   { label: 'explicit_withdrawal', regex: /\b(withdraw|withdrawing|withdrew|pulling\s+out|back(ing)?\s+out|step\s+back\s+from|take\s+us\s+off\s+(the\s+)?(pilot|trial|list)|opt(ing)?\s+out|drop(ping)?\s+out)\b/i },
   { label: 'explicit_pause_cancel', regex: /\b(pausing|paused|pause\s+(new\s+)?(software\s+)?pilots?|cancel(ling|ed)?\s+(our\s+|the\s+)?(scheduled\s+)?(pilot|trial|onboarding|agreement|subscription)|terminat(e|ing|ed)|postpon(e|ing|ed)|halting|freezing\s+budget)\b/i },
   { label: 'explicit_rejection', regex: /\b(no\s+longer\s+(interested|able|committing|proceeding)|not\s+interested|declin(e|ed|ing)|reject(ed|ing)?|vetoed|decided\s+against|not\s+worth\s+(paying|buying|switching)|pass(ing)?\s+(for\s+now|on\s+(this|the\s+(pilot|trial)))|cannot\s+(commit|proceed|join|participate)|can't\s+(commit|proceed|join)|won't\s+(commit|pay|join|use|pilot|be\s+joining)|will\s+not\s+(commit|pay|join|proceed|pilot|be\s+joining)|would\s+not\s+(spend|pay|commit))\b/i },

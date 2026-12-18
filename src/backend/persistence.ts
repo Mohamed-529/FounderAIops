@@ -177,6 +177,7 @@ export interface StoredExperiment {
 }
 
 export interface StoredInterviewSession {
+  answerHash?: string;
   token: string;
   experimentId: string;
   workspaceId: string;
@@ -1727,6 +1728,10 @@ export class PersistentDatabase {
           if (leaseExpired) {
             job.status = job.attempts >= job.maxAttempts ? 'FAILED' : 'PENDING';
             job.leaseExpiresAt = undefined;
+            if (job.status === 'FAILED' && job.jobType === 'RESEARCH') {
+              delete job.idempotencyKey;
+              delete job.payload.pages;
+            }
             job.error = 'Recovered from worker restart / expired lease';
             job.updatedAt = new Date(nowMs).toISOString();
             recovered += 1;

@@ -195,6 +195,12 @@ test.describe('FounderOps Full Browser E2E — 5 Pages, 6 Functional Fixes, 5 Si
       await page.getByLabel('Your response').fill(text);
       await page.getByRole('button', { name: 'Submit response' }).click();
       await expect(page.getByText('Question ' + (index + 2) + ' of 3')).toBeVisible();
+      if (index === 0 && page.viewportSize()?.width === 390) {
+        await page.reload();
+        await expect(page.getByText('Question 2 of 3')).toBeVisible();
+        await expect(page.getByText('Your previous response is saved. Continue the interview.')).toBeVisible();
+        expect(await saved()).toMatchObject({ responseCount: 1 });
+      }
     }
     await page.getByLabel('Your response').fill('We are willing to pay $500 for a pilot.');
     await page.route('**/complete', route => route.fulfill({ status: 503, json: { error: 'Retry completion' } }), { times: 1 });

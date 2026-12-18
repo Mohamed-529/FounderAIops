@@ -27,6 +27,7 @@ export type Study = Analysis & {
   objective: string;
   jobId: string;
   drafts: { organization: string; body: string; source: string; channel?: string }[];
+  launchVersion?: string;
   authorized?: { actor: string; at: string; version: string };
 };
 type Progress = {
@@ -39,15 +40,22 @@ type Progress = {
   expanded?: boolean;
 };
 export function qualified(analysis: Analysis) {
-  return analysis.facts.filter(
-    (f) =>
-      f.kind === 'prospect' &&
-      f.stance !== 'contradicts' &&
-      !analysis.facts.some(
-        (other) =>
-          other.kind === 'competitor' && other.organization.toLowerCase() === f.organization.toLowerCase(),
-      ),
-  );
+  const competitors = analysis.facts.filter((f) => f.kind === 'competitor');
+  const host = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+  const name = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return analysis.facts.filter((f) => {
+    if (f.kind !== 'prospect' || f.stance === 'contradicts') return false;
+    const buyer = host(f.url);
+    return !competitors.some((other) => {
+      const vendor = host(other.url);
+      return (
+        name(other.organization) === name(f.organization) ||
+        buyer === vendor ||
+        buyer.endsWith('.' + vendor) ||
+        vendor.endsWith('.' + buyer)
+      );
+    });
+  });
 }
 
 export function materialize(db: AppDatabase, job: StoredJob, study: Study) {
@@ -92,7 +100,7 @@ export function materialize(db: AppDatabase, job: StoredJob, study: Study) {
         id: 'ASM-' + suffix,
         title: proposal.hypothesis,
         status: 'OPEN',
-        detail: 'Basis: ' + facts[proposal.basis].excerpt,
+        detail: criterion + ' · Basis: ' + facts[proposal.basis].excerpt,
       },
     ],
     evidence: facts.map((f, i) => ({
@@ -124,7 +132,10 @@ export function materialize(db: AppDatabase, job: StoredJob, study: Study) {
     responsesCurrent: 0,
     responsesTarget: 1,
     successCriteria: label,
-    channels: [{ label: 'Email', status: 'NOT CONNECTED' }],
+    channels: [
+      { label: 'Public AI-guided web interview', status: 'SUPPORTED' },
+      { label: 'Email', status: 'NOT CONNECTED' },
+    ],
     shareUrl: '',
     study,
   });
@@ -222,7 +233,15 @@ export async function executeAgent(job: StoredJob) {
           state.analysis.uncertainty = 'Missing: ' + gaps.join(', ') + '. ' + state.analysis.uncertainty;
         break;
       }
-      if (state.expanded) throw new ResearchError('Insufficient independent competitor or buyer evidence');
+      if (state.expanded) {
+        // A retry must refetch inaccessible pages rather than replaying an empty checkpoint.
+        if (!state.pages.length) {
+          state.providers = [];
+          delete state.analysis;
+          await checkpoint('Retrying inaccessible sources');
+        }
+        throw new ResearchError('Insufficient independent competitor or buyer evidence');
+      }
       state.expanded = true;
       context.gapQuery = (
         context.gapQuery +
@@ -278,6 +297,21 @@ export async function executeAgent(job: StoredJob) {
   }
 }
 
+// Both launch and read APIs must agree on when replacing a participant link is safe.
+export function canRenewStudy(
+  session: AppDatabase['interviewSessions'][string] | undefined,
+  stale: boolean,
+  supported: boolean,
+) {
+  if (!session) return false;
+  if (session.status === 'COMPLETED') return !supported;
+  return (
+    session.status === 'WITHDRAWN' ||
+    Date.parse(session.expiresAt) <= Date.now() ||
+    (stale && !session.responses.length)
+  );
+}
+
 export function hasResearchResponse(
   db: AppDatabase,
   exp: AppDatabase['experiments'][number],
@@ -286,6 +320,8 @@ export function hasResearchResponse(
   const session = db.interviewSessions[exp.activeToken ?? ''];
   return (
     !!session &&
+    exp.workspaceId === decision.workspaceId &&
+    exp.linkedDecisionId === decision.id &&
     session.workspaceId === decision.workspaceId &&
     session.experimentId === exp.id &&
     session.consentGiven &&
@@ -296,7 +332,7 @@ export function hasResearchResponse(
         e.id === session.linkedEvidenceId &&
         e.accepted &&
         e.status === 'VERIFIED' &&
-        e.versionHash === hash(session.responses.map((r) => r.answer).join(' ')),
+        (session.answerHash ?? e.versionHash) === hash(session.responses.map((r) => r.answer).join(' ')),
     )
   );
 }

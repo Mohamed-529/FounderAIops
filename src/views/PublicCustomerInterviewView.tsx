@@ -114,6 +114,14 @@ export const PublicCustomerInterviewView: React.FC = () => {
         const data = await res.json();
         if (!mounted) return;
         if (data.initialQuestion) setQuestionText(data.initialQuestion);
+        // Only expose progress on reload. A generated question can echo participant data.
+        if (data.consentGiven && (data.responseCount === 1 || data.responseCount === 2)) {
+          setStep(data.responseCount + 1);
+          setQuestionText(data.responseCount === 1
+            ? 'How much time does that workflow take, and where do delays happen?'
+            : 'What measurable outcome would justify changing your current workflow?');
+          setQuestionHelper('Your previous response is saved. Continue the interview.');
+        }
         if (data.responseCount >= 3 && data.consentGiven) {
           setFinalSaved(true);
           setStep(3);

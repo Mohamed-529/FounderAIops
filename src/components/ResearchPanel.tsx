@@ -14,6 +14,7 @@ type Runs = {
     shareUrl: string;
     token?: string;
     renewable?: boolean;
+    canAuthorize: boolean;
     responses: number;
     recommendation: string;
     delivery: string;
@@ -28,22 +29,31 @@ export function ResearchPanel() {
     navigateToDecision,
     approveAndLaunchExperiment,
     authUser,
+    decisions,
+    experiments,
   } = useFounderOps();
   const [runs, setRuns] = useState<Runs>({ jobs: [], studies: [] });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [objective, setObjective] = useState('');
   const revision = useRef('');
+  const sequence = useRef(0);
+  const workspaceRevision = JSON.stringify([
+    decisions.map((d) => d.versionHash),
+    experiments.map((e) => [e.id, e.status, e.responsesCurrent]),
+  ]);
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     const response = await fetch('/api/v1/research', { headers: getAuthHeaders() });
     if (!response.ok) throw Error();
     const data: Runs = await response.json();
+    if (request !== sequence.current) return;
     const next = data.studies.map((s) => s.version + s.status).join(',');
     if (next !== revision.current) {
       revision.current = next;
       await refreshFromBackend();
     }
-    setRuns(data);
+    if (request === sequence.current) setRuns(data);
   }, [getAuthHeaders, refreshFromBackend]);
   const pending = runs.jobs.some((j) => ['PENDING', 'RUNNING'].includes(j.status));
   useEffect(() => {
@@ -53,7 +63,7 @@ export function ResearchPanel() {
       const timer = setInterval(update, 5000);
       return () => clearInterval(timer);
     }
-  }, [load, pending, activeScreen, runs.studies.some((s) => s.status === 'RUNNING')]);
+  }, [load, pending, activeScreen, workspaceRevision, runs.studies.some((s) => s.status === 'RUNNING')]);
   async function act(path: string, body: unknown = {}) {
     setError('');
     setBusy(true);
@@ -152,6 +162,7 @@ export function ResearchPanel() {
             shareUrl,
             token,
             renewable,
+            canAuthorize,
             responses,
             recommendation,
             delivery,
@@ -205,7 +216,7 @@ export function ResearchPanel() {
                         }
                       </p>
                       <p>
-                        {d.body} {!renewable && shareUrl}
+                        {d.body} {study.authorized && !renewable && shareUrl}
                       </p>
                     </div>
                   ))}
@@ -214,7 +225,7 @@ export function ResearchPanel() {
                       Approve study and issue interview link
                     </button>
                   )}
-                  {token && !renewable && status === 'RUNNING' && !study.authorized && (
+                  {token && canAuthorize && !study.authorized && (
                     <button
                       className={button}
                       disabled={busy}
@@ -224,8 +235,8 @@ export function ResearchPanel() {
                     </button>
                   )}
                   <p>
-                    {study.authorized ? 'Authorized' : 'Not authorized'} · Email delivery {delivery} · No email
-                    integration. Nothing sent.
+                    {study.authorized ? 'Authorized for this version' : 'No active authorization'} · Email delivery{' '}
+                    {delivery} · No email integration. Nothing sent.
                   </p>
                 </>
               )}

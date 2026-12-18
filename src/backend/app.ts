@@ -1,4 +1,4 @@
-import { hasResearchResponse, outreachSchema } from './agent.ts';
+import { canRenewStudy, hasResearchResponse, outreachSchema } from './agent.ts';
 import { objectiveSchema, hash, matchesSignal } from './research.ts';
 import { authenticate, createQuickSession, judge, lookup, provisionJudge, register, registration, reserveAI, type Identity } from './founders.ts';
 import express from 'express';
@@ -129,7 +129,9 @@ function applyEvidenceDeltaAndCascade(
   if (delta !== 0) {
     for (const ac of dec.acceptanceCriteria) {
       if (!matchesCriterionToken(affectedCriteriaStr, ac.id)) continue;
-      ac.currentCount = Math.max(0, ac.currentCount + delta);
+      const study = db.experiments.find(e => e.study && e.workspaceId === dec.workspaceId &&
+        e.linkedDecisionId === dec.id && e.linkedCriterionId === ac.id);
+      ac.currentCount = study ? Number(hasResearchResponse(db, study, dec)) : Math.max(0, ac.currentCount + delta);
       ac.status = ac.currentCount >= ac.requiredCount ? 'PASS' : 'FAIL';
       ac.causalSummary =
         ac.status === 'PASS'
@@ -1336,12 +1338,13 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       if (
         !decision ||
         computeDecisionVersionHash(decision) !== version ||
+        exp.study!.launchVersion !== version ||
         exp.status !== 'RUNNING' ||
         !exp.approvedBy ||
         exp.activeToken !== token ||
         session?.workspaceId !== req.workspaceId ||
         session.experimentId !== exp.id ||
-        session.status !== 'PENDING' ||
+        session.status !== 'PENDING' || session.responses.length > 0 ||
         Date.parse(session.expiresAt) <= Date.now()
       )
         return res.sendStatus(409);
@@ -1386,11 +1389,19 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       .map((e) => {
         const d = db.decisions.find((d) => d.workspaceId === req.workspaceId && d.id === e.linkedDecisionId)!;
         const supported = hasResearchResponse(db, e, d);
+        const version = computeDecisionVersionHash(d);
+        const session = e.activeToken ? db.interviewSessions[e.activeToken] : undefined;
+        const stale = e.study!.launchVersion !== version;
+        const renewable = canRenewStudy(session, stale, supported);
+        const canAuthorize = !!session && !stale && !renewable && session.status === 'PENDING' &&
+          e.status === 'RUNNING' && !session.responses.length;
+        const authorized = canAuthorize && e.study!.authorized?.version === version ? e.study!.authorized : undefined;
         const recommendation =
           d.status === 'APPROVED'
             ? 'Monitoring approved decision'
             : d.status === 'REVALIDATION'
               ? 'Revalidate withdrawn or changed evidence'
+              : !session || renewable ? 'Review the experiment and launch a fresh interview'
               : !e.responsesCurrent
                 ? 'Awaiting participant evidence'
                 : supported &&
@@ -1399,19 +1410,16 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
                   ? 'Review supporting interview and decide'
                   : 'Insufficient or conflicting evidence — investigate before approval';
         return {
-          study: e.study,
+          study: { ...e.study!, authorized },
+          canAuthorize,
           id: e.id,
           status: e.status,
           decisionId: d.id,
-          version: computeDecisionVersionHash(d),
+          version,
           decisionStatus: d.status,
-          shareUrl: e.shareUrl,
+          shareUrl: authorized ? e.shareUrl : '',
           token: e.activeToken,
-          renewable:
-            e.activeToken &&
-            (db.interviewSessions[e.activeToken]?.status === 'WITHDRAWN' ||
-              (e.status !== 'COMPLETED' &&
-                Date.parse(db.interviewSessions[e.activeToken]?.expiresAt) <= Date.now())),
+          renewable,
           responses: e.responsesCurrent,
           recommendation,
           delivery: 'BLOCKED',
@@ -1807,7 +1815,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     }
     if (exp.study && exp.activeToken) {
       const prior=currentDb.interviewSessions[exp.activeToken];
-      if (!prior || prior.status==='COMPLETED' || (prior.status!=='WITHDRAWN' && Date.parse(prior.expiresAt)>Date.now()))
+      if (!canRenewStudy(prior, exp.study.launchVersion !== computeDecisionVersionHash(linkedDec),
+          hasResearchResponse(currentDb, exp, linkedDec)))
         return res.status(409).json({error:'This study already has an interview link.'});
     }
     const actualHash = computeDecisionVersionHash(linkedDec);
@@ -1834,11 +1843,26 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       d.interviewSessions[token] = session;
       const target = d.experiments.find((e) => e.id === expId && e.workspaceId === workspaceId);
       if (target) {
+        if (target.study && target.activeToken) {
+          const prior = d.interviewSessions[target.activeToken];
+          if (prior?.workspaceId === workspaceId && prior.experimentId === expId) {
+            if (prior.status === 'COMPLETED') {
+              // Preserve the prior consent record and withdrawal right, but retire its counter.
+              prior.countedInExperiment = false;
+              target.responsesCurrent = 0;
+            } else if (prior.status !== 'WITHDRAWN') {
+              prior.expiresAt = new Date(Date.now() - 1).toISOString();
+            }
+          }
+        }
         target.status = 'RUNNING';
         target.approvedBy = approvedActor;
         target.shareUrl = shareUrl;
         target.activeToken = token;
-        if (target.study) delete target.study.authorized;
+        if (target.study) {
+          target.study.launchVersion = snapshotVersion;
+          delete target.study.authorized;
+        }
       }
       d.approvalSnapshots.push({
         id: `SNAP-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,

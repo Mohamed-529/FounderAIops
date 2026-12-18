@@ -102,16 +102,18 @@ npm run test:e2e
 
 ## Production Deployment
 
+See the [RE-05–08 release gates and reproducible judge walkthrough](docs/RE_05_08_RELEASE.md). Use a private founder account for research. The shared judge workspace is for the fixture demonstration.
+
 1. Build the frontend bundle:
    ```bash
    npm run build
    ```
 2. Set production environment variables (`NODE_ENV=production`, `MONGODB_URI`, `GEMINI_API_KEY`, `FOUNDEROPS_ADMIN_PASSCODE`, `SESSION_SECRET`, `APP_URL`, `PORT=3000`).
-3. Start the production server:
+3. Set a separate `FOUNDEROPS_JUDGE_PASSCODE` for the judge demo. From the project root, run `npm run release:check` to check static configuration before starting the production server:
    ```bash
    npm start
    ```
-4. Verify `/api/ready` returns HTTP `200` with `"ready": true` and `"storageEngine": "mongodb"`. If any secret is missing or MongoDB Atlas is unreachable in `NODE_ENV=production`, startup deliberately fails closed (`PRODUCTION_FAIL_CLOSED`).
+4. Verify `/api/ready` returns HTTP `200` with `ready === true`, `mode === "production"` and `readiness.storageReady === true`. If any secret is missing or MongoDB Atlas is unreachable in `NODE_ENV=production`, startup deliberately fails closed (`PRODUCTION_FAIL_CLOSED`).
 
 ---
 

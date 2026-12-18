@@ -116,30 +116,48 @@ async function discover(permit: Permit, query: string) {
       'Use Google Search for public business pages only. Find primary organization websites for ' + query,
       true,
     );
-    const urls = candidate?.groundingMetadata?.groundingChunks?.map((c: any) => c.web?.uri).filter(Boolean);
-    if (urls?.length) return { provider: 'Google Search', urls: urls as string[] };
+    const chunks = candidate?.groundingMetadata?.groundingChunks;
+    const urls: string[] = [];
+    for (const chunk of Array.isArray(chunks) ? chunks : []) {
+      const parsed = z.url({ protocol: /^https$/ }).safeParse(chunk?.web?.uri);
+      if (parsed.success) urls.push(parsed.data);
+    }
+    if (urls.length) return { provider: 'Google Search', urls };
     throw new ResearchError('No grounded citations');
   } catch (error) {
-    const key = process.env.TAVILY_API_KEY;
-    if (!key) throw error;
-    await permit(true);
-    const data = await request(
-      'https://api.tavily.com/search',
-      { Authorization: 'Bearer ' + key },
-      { query, search_depth: 'basic', max_results: 4, include_answer: false },
-    );
-    return {
-      provider: 'Tavily',
-      urls: z
-        .array(z.object({ url: z.string() }))
-        .parse(data.results)
-        .map((r) => r.url),
-    };
+    return fallbackSearch(permit, query, error);
   }
 }
 
+async function fallbackSearch(permit: Permit, query: string, error: unknown) {
+  const key = process.env.TAVILY_API_KEY;
+  if (!key) throw error;
+  await permit(true);
+  const data = await request(
+    'https://api.tavily.com/search',
+    { Authorization: 'Bearer ' + key },
+    { query, search_depth: 'basic', max_results: 4, include_answer: false },
+  );
+  return {
+    provider: 'Tavily',
+    urls: z
+      .array(z.object({ url: z.string() }))
+      .parse(data.results)
+      .map((r) => r.url),
+  };
+}
+
 export async function research(permit: Permit, query: string, active: () => boolean) {
-  const { provider, urls } = await discover(permit, query);
+  let result = await discover(permit, query);
+  let pages = await readPages(result.urls, active);
+  if (!pages.length && result.provider === 'Google Search' && process.env.TAVILY_API_KEY && active()) {
+    result = await fallbackSearch(permit, query, new ResearchError('No accessible citations'));
+    pages = await readPages(result.urls, active);
+  }
+  return { provider: result.provider, pages };
+}
+
+async function readPages(urls: string[], active: () => boolean) {
   if (!active()) throw new ResearchError('Cancelled');
   const results = await Promise.allSettled(
     [...new Set(urls)]
@@ -150,7 +168,7 @@ export async function research(permit: Permit, query: string, active: () => bool
         const final = response.finalUrl;
         if (!response.ok || !response.text || !final || !final.startsWith('https://') || final.length > 2048)
           return;
-        if (/^(?:www\.)?(?:facebook|linkedin|instagram|reddit|x|twitter)\.com$/i.test(new URL(final).hostname))
+        if (/(?:^|\.)(?:facebook|linkedin|instagram|reddit|x|twitter)\.com$/i.test(new URL(final).hostname))
           return;
         const content = response.text.replace(/\s+/g, ' ').trim();
         return {
@@ -164,7 +182,7 @@ export async function research(permit: Permit, query: string, active: () => bool
   const pages: Page[] = [];
   for (const r of results)
     if (r.status === 'fulfilled' && r.value && !pages.some((p) => p.hash === r.value!.hash)) pages.push(r.value);
-  return { provider, pages };
+  return pages;
 }
 
 export function verifyFacts(data: z.infer<typeof analysisSchema>, pages: Page[]): Analysis {
