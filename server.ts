@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { dbInstance } from './src/backend/persistence.ts';
 import { createApiApp } from './src/backend/app.ts';
 import { assertProductionReadyOrThrow } from './src/backend/env.ts';
-import { runWorkerTick } from './src/backend/worker.ts';
+import { runWorkerTick, runResearchTick } from './src/backend/worker.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +22,7 @@ async function startServer() {
     void runWorkerTick().catch(() => console.error('Background job tick failed'));
   }, 60_000);
   monitorTimer.unref();
+  setInterval(() => { void runResearchTick().catch(() => console.error("Research worker tick failed")); }, 5000).unref();
 
   const app = createApiApp();
 

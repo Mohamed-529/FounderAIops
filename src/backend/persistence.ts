@@ -155,6 +155,7 @@ export interface StoredDecision {
 }
 
 export interface StoredExperiment {
+  study?: import("./agent.ts").Study;
   id: string;
   workspaceId: string;
   title: string;
@@ -241,6 +242,7 @@ export interface StoredGraphSnapshot {
 export interface AppDatabase {
   founders?: FounderAccount[];
   revokedSessions?: Record<string, number>;
+  searchUsage?: { day: string; count: number };
   aiUsage?: { day: string; total: number; byWorkspace: Record<string, number> };
   workspaces: StoredWorkspace[];
   decisions: StoredDecision[];
@@ -1352,6 +1354,7 @@ export class PersistentDatabase {
       founders: parsed.founders ?? [],
       revokedSessions: parsed.revokedSessions ?? {},
       aiUsage: parsed.aiUsage,
+      searchUsage: parsed.searchUsage,
       decisions: Array.isArray(parsed.decisions) ? parsed.decisions : defaults.decisions,
       experiments: Array.isArray(parsed.experiments) ? parsed.experiments : defaults.experiments,
       interviewSessions:

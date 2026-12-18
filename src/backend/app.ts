@@ -1,3 +1,5 @@
+import { hasResearchResponse, outreachSchema } from './agent.ts';
+import { objectiveSchema, hash, matchesSignal } from './research.ts';
 import { authenticate, createQuickSession, judge, lookup, provisionJudge, register, registration, reserveAI, type Identity } from './founders.ts';
 import express from 'express';
 import crypto from 'crypto';
@@ -1098,7 +1100,8 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     if (actionType === 'approve') {
       const parent = currentDecision.dependentOn;
       const criteria = currentDecision.acceptanceCriteria;
-      const blocked = !criteria.length || criteria.some(c => c.status !== 'PASS' || c.currentCount < c.requiredCount)
+      const study=dbInstance.getDb().experiments.find(e=>e.workspaceId===workspaceId && e.study && e.linkedDecisionId===currentDecision.id);
+      const blocked = (study && !hasResearchResponse(dbInstance.getDb(),study,currentDecision)) || !criteria.length || criteria.some(c => c.status !== 'PASS' || c.currentCount < c.requiredCount)
         || currentDecision.evidence.some(e => e.status === 'DISPUTED' ||
           (e.accepted && e.expiresAt && !(Date.parse(e.expiresAt) > Date.now())))
         || (parent && !dbInstance.getDb().decisions.some(d => d.workspaceId === workspaceId &&
@@ -1263,10 +1266,164 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     });
   });
 
+  app.post('/api/v1/research', requireAuth, rateLimit('research', 6), (req: AuthenticatedRequest, res) => {
+    const parsed = objectiveSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Provide a 12–600 character business objective.' });
+    const workspaceId = req.workspaceId!;
+    if (
+      req.auth?.role !== 'founder' ||
+      req.auth.demoMode ||
+      workspaceId === judge.workspaceId ||
+      req.auth.email.endsWith('@guest.founderops.invalid')
+    )
+      return res.status(403).json({ error: 'Use a private founder account for external research.' });
+    if (!getGeminiClient()) return res.status(503).json({ error: 'Research blocked — Gemini is not configured.' });
+    const { objective } = parsed.data;
+    const key = 'research-' + hash(objective);
+    const db = dbInstance.getDb();
+    const existing = db.experiments.find((e) => e.workspaceId === workspaceId && e.study?.objective === objective);
+    if (existing) return res.json({ id: existing.study!.jobId });
+    const pending = db.jobs.find(
+      (j) => j.workspaceId === workspaceId && j.jobType === 'RESEARCH' && ['PENDING', 'RUNNING'].includes(j.status),
+    );
+    if (pending) {
+      if (pending.idempotencyKey === key) return res.json({ id: pending.id });
+      return res.status(409).json({ error: 'A research run is already active.' });
+    }
+    const { job } = dbInstance.enqueueJob({
+      workspaceId,
+      jobType: 'RESEARCH',
+      payload: { objective, stage: 'Planning' },
+      idempotencyKey: key,
+      maxAttempts: 2,
+    });
+    res.status(202).json({ id: job.id });
+  });
+
+  app.post('/api/v1/research/:id/cancel', requireAuth, (req: AuthenticatedRequest, res) => {
+    const job = dbInstance
+      .getDb()
+      .jobs.find((j) => j.workspaceId === req.workspaceId && j.jobType === 'RESEARCH' && j.id === req.params.id);
+    if (!job) return res.sendStatus(404);
+    if (!['RUNNING', 'PENDING'].includes(job.status)) return res.sendStatus(409);
+    dbInstance.commit(
+      (db) => {
+        const target = db.jobs.find((j) => j.workspaceId === req.workspaceId && j.id === job.id)!;
+        target.status = 'FAILED';
+        target.error = 'Cancelled by founder';
+        target.payload = { stage: 'Cancelled', objective: target.payload.objective };
+        delete target.leaseExpiresAt;
+        delete target.idempotencyKey;
+      },
+      { requireCurrentRevision: true },
+    );
+    res.json({ cancelled: true });
+  });
+
+  app.post(
+    '/api/v1/research/:id/authorize',
+    requireAuth,
+    rateLimit('outreach', 10),
+    (req: AuthenticatedRequest, res) => {
+      const parsed = outreachSchema.safeParse(req.body);
+      if (!parsed.success || req.auth?.role !== 'founder') return res.sendStatus(403);
+      const db = dbInstance.getDb();
+      const exp = db.experiments.find((e) => e.workspaceId === req.workspaceId && e.id === req.params.id && e.study);
+      if (!exp) return res.sendStatus(404);
+      const decision = db.decisions.find((d) => d.workspaceId === req.workspaceId && d.id === exp.linkedDecisionId);
+      const { version, token } = parsed.data;
+      const session = db.interviewSessions[token];
+      if (
+        !decision ||
+        computeDecisionVersionHash(decision) !== version ||
+        exp.status !== 'RUNNING' ||
+        !exp.approvedBy ||
+        exp.activeToken !== token ||
+        session?.workspaceId !== req.workspaceId ||
+        session.experimentId !== exp.id ||
+        session.status !== 'PENDING' ||
+        Date.parse(session.expiresAt) <= Date.now()
+      )
+        return res.sendStatus(409);
+      if (!exp.study!.authorized) {
+        const actor = req.auth.userId,
+          at = new Date().toISOString();
+        dbInstance.commit(
+          (data) => {
+            const target = data.experiments.find((e) => e.workspaceId === req.workspaceId && e.id === exp.id)!;
+            target.study!.authorized = { actor, at, version };
+            data.auditEvents.unshift({
+              workspaceId: target.workspaceId,
+              id: crypto.randomUUID(),
+              timestamp: at,
+              actor,
+              action: 'OUTREACH_AUTHORIZED',
+              meta: target.id + ' · ' + version + ' · delivery blocked, email unavailable',
+            });
+          },
+          { requireCurrentRevision: true },
+        );
+      }
+      res.json({ authorized: true, delivery: 'BLOCKED', reason: 'No email integration' });
+    },
+  );
+
+  app.get('/api/v1/research', requireAuth, (req: AuthenticatedRequest, res) => {
+    const db = dbInstance.getDb();
+    const jobs = db.jobs
+      .filter((j) => j.workspaceId === req.workspaceId && j.jobType === 'RESEARCH' && j.status !== 'COMPLETED')
+      .slice(-4)
+      .reverse()
+      .map((j) => ({
+        id: j.id,
+        objective: j.payload.objective,
+        status: j.status,
+        stage: j.payload.stage,
+        error: j.error,
+      }));
+    const studies = db.experiments
+      .filter((e) => e.workspaceId === req.workspaceId && e.study)
+      .map((e) => {
+        const d = db.decisions.find((d) => d.workspaceId === req.workspaceId && d.id === e.linkedDecisionId)!;
+        const supported = hasResearchResponse(db, e, d);
+        const recommendation =
+          d.status === 'APPROVED'
+            ? 'Monitoring approved decision'
+            : d.status === 'REVALIDATION'
+              ? 'Revalidate withdrawn or changed evidence'
+              : !e.responsesCurrent
+                ? 'Awaiting participant evidence'
+                : supported &&
+                    d.acceptanceCriteria.every((c) => c.status === 'PASS') &&
+                    !d.evidence.some((item) => item.status === 'DISPUTED')
+                  ? 'Review supporting interview and decide'
+                  : 'Insufficient or conflicting evidence — investigate before approval';
+        return {
+          study: e.study,
+          id: e.id,
+          status: e.status,
+          decisionId: d.id,
+          version: computeDecisionVersionHash(d),
+          decisionStatus: d.status,
+          shareUrl: e.shareUrl,
+          token: e.activeToken,
+          renewable:
+            e.activeToken &&
+            (db.interviewSessions[e.activeToken]?.status === 'WITHDRAWN' ||
+              (e.status !== 'COMPLETED' &&
+                Date.parse(db.interviewSessions[e.activeToken]?.expiresAt) <= Date.now())),
+          responses: e.responsesCurrent,
+          recommendation,
+          delivery: 'BLOCKED',
+        };
+      });
+    res.json({ jobs, studies });
+  });
+
   app.get('/api/v1/jobs', requireAuth, (req: AuthenticatedRequest, res) => {
     const currentDb = dbInstance.getDb();
     const wsJobs = currentDb.jobs.filter((j) => j.workspaceId === req.workspaceId);
-    res.json(wsJobs);
+    res.json(wsJobs.map(j=>j.jobType==='RESEARCH'?{...j,payload:{stage:j.payload.stage,objective:j.payload.objective}}:j));
   });
 
   app.get('/api/v1/monitor/graph', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -1648,6 +1805,11 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       res.status(404).json({ error: 'Linked decision not found.' });
       return;
     }
+    if (exp.study && exp.activeToken) {
+      const prior=currentDb.interviewSessions[exp.activeToken];
+      if (!prior || prior.status==='COMPLETED' || (prior.status!=='WITHDRAWN' && Date.parse(prior.expiresAt)>Date.now()))
+        return res.status(409).json({error:'This study already has an interview link.'});
+    }
     const actualHash = computeDecisionVersionHash(linkedDec);
     if (snapshotVersion !== actualHash || (expectedDecisionVersionHash && expectedDecisionVersionHash !== actualHash)) {
       res.status(409).json({
@@ -1676,6 +1838,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
         target.approvedBy = approvedActor;
         target.shareUrl = shareUrl;
         target.activeToken = token;
+        if (target.study) delete target.study.authorized;
       }
       d.approvalSnapshots.push({
         id: `SNAP-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
@@ -1727,6 +1890,7 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
       responseCount: session.responses.length,
       expiresAt: session.expiresAt,
       studyTitle: neutralStudyTitle,
+      initialQuestion: exp?.study?.proposal.question,
     });
   });
 
@@ -1882,6 +2046,18 @@ export function createApiApp(options?: ApiAppOptions): express.Express {
     const answers = check.session.responses.map(r => r.answer).join(' ');
     if (needsSemanticModel(answers) && !await allowAI(check.session.workspaceId, res)) return;
     const precomputedClassification = await classifyEvidenceHybrid(answers, { useLiveAi: true });
+    const study=dbInstance.getDb().experiments.find(e=>e.workspaceId===check.session.workspaceId && e.id===check.session.experimentId)?.study;
+    if (study && precomputedClassification.classification==='SUPPORTING') {
+      if (!await allowAI(check.session.workspaceId,res)) return;
+      try {
+        if (!await matchesSignal(async()=>{},study.proposal,answers)) {
+          precomputedClassification.classification='AMBIGUOUS';
+          precomputedClassification.reason='Insufficient explicit evidence for the proposed signal.';
+        }
+      } catch {
+        return res.status(503).json({error:'Validation unavailable. Responses saved. Retry completion.'});
+      }
+    }
     const current = dbInstance.getDb().interviewSessions[token];
     if (current?.responses.map(r => r.answer).join(' ') !== answers) {
       res.status(409).json({ error: 'Interview responses changed. Retry completion.' });

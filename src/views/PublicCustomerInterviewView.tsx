@@ -113,6 +113,7 @@ export const PublicCustomerInterviewView: React.FC = () => {
         }
         const data = await res.json();
         if (!mounted) return;
+        if (data.initialQuestion) setQuestionText(data.initialQuestion);
         if (data.responseCount >= 3 && data.consentGiven) {
           setFinalSaved(true);
           setStep(3);

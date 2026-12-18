@@ -225,8 +225,6 @@ export async function safeFetchText(
         },
       });
 
-      clearTimeout(timer);
-
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');
         if (!location) {
@@ -296,7 +294,6 @@ export async function safeFetchText(
         byteLength: total,
       };
     } catch (err) {
-      clearTimeout(timer);
       const message =
         err instanceof Error && err.name === 'AbortError'
           ? `Source fetch timed out after ${timeoutMs}ms.`
@@ -304,7 +301,7 @@ export async function safeFetchText(
             ? err.message
             : 'Network error fetching source.';
       return { ok: false, error: message };
-    }
+    } finally { clearTimeout(timer); }
   }
 
   return { ok: false, error: 'Failed to retrieve source.' };

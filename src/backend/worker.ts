@@ -1,3 +1,4 @@
+import { executeAgent } from './agent.ts';
 import crypto from 'node:crypto';
 import { dbInstance } from './persistence.ts';
 import { runAutonomousExpiryMonitor } from './regression.ts';
@@ -22,7 +23,7 @@ export async function runWorkerTick(now = Date.now()): Promise<number> {
     }
 
     // Snapshot candidates once. A failed job gets at most one attempt per tick.
-    const batch = db.jobs.filter(j => j.status === 'PENDING' && j.attempts < j.maxAttempts).slice(0, 8);
+    const batch = db.jobs.filter(j => j.jobType !== 'RESEARCH' && j.status === 'PENDING' && j.attempts < j.maxAttempts).slice(0, 8);
     let processed = 0;
     for (const candidate of batch) {
       const job = dbInstance.claimNextJob(candidate.workspaceId, 30_000, candidate.id);
@@ -44,4 +45,20 @@ export async function runWorkerTick(now = Date.now()): Promise<number> {
   } finally {
     running = false;
   }
+}
+
+// Long provider requests must not delay expiry sweeps or server readiness.
+let researching = false;
+export async function runResearchTick() {
+  if (researching) return;
+  researching=true;
+  try {
+    const candidate=dbInstance.getDb().jobs.find(j=>j.jobType==='RESEARCH' && j.status==='PENDING' && j.attempts<j.maxAttempts);
+    if (!candidate) return;
+    const job=dbInstance.claimNextJob(candidate.workspaceId,420_000,candidate.id);
+    if (!job) return;
+    await dbInstance.awaitDurableCommit();
+    await executeAgent(job);
+    await dbInstance.awaitDurableCommit();
+  } finally { researching=false; }
 }

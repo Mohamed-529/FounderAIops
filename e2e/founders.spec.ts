@@ -16,6 +16,12 @@ test('private signup, stamp, empty workspace, logout and sign-in', async ({ page
   await expect(stamp).toHaveCount(0);
   await expect(page.getByText('Create your first decision')).toBeVisible();
   await expect(page.getByText(/DentalOps|Aarav Mehta|DEC-01/)).toHaveCount(0);
+  const panel = page.locator('summary').filter({hasText:'Market research'});
+  await panel.click();
+  await page.getByLabel(/Business objective/).fill('Validate refrigerated freight software in London');
+  await page.getByRole('button',{name:'Start research'}).click();
+  await expect(page.getByText(/Research blocked .*Gemini is not configured/)).toBeVisible();
+  await panel.click();
   const menu = page.getByRole('button', { name: 'Open navigation menu' });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole('button', { name: /River Logistics/ }).last().click();

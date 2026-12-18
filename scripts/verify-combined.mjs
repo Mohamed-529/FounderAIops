@@ -8,7 +8,12 @@ import { VerificationFailure, failureLabel, readApi } from './combined-diagnosti
 
 const env = process.env;
 const local = process.argv.includes('--local-two');
-const multi = local || process.argv.includes('--two-founders');
+const researchMode = process.argv.includes('--research');
+if (researchMode && (local || process.argv.includes('--two-founders'))) {
+  console.error('Use --research alone for the live research check.');
+  process.exit(2);
+}
+const multi = researchMode || local || process.argv.includes('--two-founders');
 if (local) {
   // This mode cannot send data to a provider or select an external database.
   check(/^\d{4,5}$/.test(env.FOUNDEROPS_LOCAL_TEST_MONGO_PORT || ''));
@@ -81,7 +86,7 @@ async function supervise() {
     await temp.createCollection('verification_owner');
     await temp.collection('verification_owner').insertOne({ _id: owner });
     owned = true;
-    const founders = multi ? ['North','South'].map(founderName => ({
+    const founders = multi ? (researchMode ? ['North'] : ['North','South']).map(founderName => ({
       founderName, email: secret() + '@example.org', password: secret()
     })) : [null];
     const replay = await runProcess(null, founders);
@@ -92,9 +97,9 @@ async function supervise() {
       const session = Object.values(doc.state.interviewSessions).find(s =>
         s.workspaceId === saved.workspaceId && s.experimentId === saved.experiment);
       check(session?.status === 'WITHDRAWN' && session.responses.length === 3 && session.consentGiven);
-      check(doc.state.decisions.some(d => d.workspaceId === saved.workspaceId && d.id === 'LOG' && d.status === 'REVALIDATION'));
+      check(doc.state.decisions.some(d => d.workspaceId === saved.workspaceId && d.id === (saved.decisionId ?? 'LOG') && d.status === 'REVALIDATION'));
       const snap = await temp.collection('graph_snapshots').findOne({ workspaceId: saved.workspaceId, hash: saved.hash });
-      check(snap?.decisions.some(d => d.id === 'LOG' && d.status === 'APPROVED'));
+      check(snap?.decisions.some(d => d.id === (saved.decisionId ?? 'LOG') && d.status === 'APPROVED'));
     }
     pass('MongoDB majority reads, three answers and historical approval per workspace');
     await runProcess(replay, founders);
@@ -162,6 +167,74 @@ async function application(previous, founders) {
       const { workspaceId, founderName } = session.user;
       check(token && workspaceId && (!replay || replay.workspaceId === workspaceId));
       const decision = async id => (await api('decisions')).find(d => d.id === id);
+      if (researchMode) {
+        if (replay) {
+          mark('research restart and historical graph');
+          check((await decision(replay.decisionId)).status === 'REVALIDATION');
+          const graph = await api('monitor/graph?version=' + encodeURIComponent(replay.version));
+          check(graph.nodes.some(n => n.id === replay.decisionId && n.status === 'APPROVED'));
+          check((await api('research')).studies.some(s => s.id === replay.experiment));
+          return replay;
+        }
+        mark('objective and live discovery');
+        const queued = await api('research', {
+          objective: 'Validate refrigerated fleet temperature monitoring software for UK cold chain hauliers. Test willingness to pay for a pilot. Research competitors and UK refrigerated freight operators.'
+        });
+        const { runResearchTick } = await import('../src/backend/worker.ts');
+        await runResearchTick();
+        const result = await api('research');
+        const item = result.studies.find(s => s.study.jobId === queued.id);
+        if (!item) {
+          const reason = result.jobs.find(j => j.id === queued.id)?.error;
+          // Only expose fixed categories from the disposable worker.
+          const safe = /^Provider HTTP [0-9]{3}$/.test(reason) ? reason :
+            ['Gemini output failed schema validation', 'No grounded citations',
+             'Insufficient independent competitor or buyer evidence', 'Quota exhausted or lease inactive',
+             'Invalid hypothesis citation or question'].includes(reason) ? reason : 'worker incomplete';
+          throw new VerificationFailure(safe);
+        }
+        const d = await decision(item.decisionId);
+        check(d.status === 'NEEDS REVIEW' && !d.acceptanceCriteria[0].currentCount);
+        check(item.study.drafts.length && item.study.facts.some(f => f.kind === 'competitor'));
+        check(item.study.facts.every(f => hash(f.excerpt) === f.excerptHash &&
+          d.evidence.some(e => e.source === f.url && e.quote === f.excerpt && !e.accepted)));
+        report('verified research and buyer qualification, excerpts ' + item.study.facts.length);
+        mark('isolation and launch');
+        const second = await api('auth/register', { founderName:'Control', email:secret()+'@example.org', password:secret() });
+        token = second.token;
+        check(!(await api('research')).studies.length && !(await api('decisions')).length);
+        token = session.token;
+        const link = await api('experiments/'+item.id+'/launch',{ founderSignature:founderName, snapshotVersion:d.versionHash });
+        const grant = {authorize:true,token:link.interviewToken,version:d.versionHash};
+        const route = 'research/'+item.id+'/authorize';
+        const denied = await fetch('http://127.0.0.1:'+server.address().port+'/api/v1/'+route,
+          {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(grant)});
+        check(denied.status === 401);
+        check((await api(route,grant)).delivery === 'BLOCKED');
+        report('unauthorized request rejected, email delivery BLOCKED');
+        mark('consented adaptive interview');
+        const path = 'public/interviews/'+link.interviewToken;
+        let question = (await api(path)).initialQuestion;
+        check(question === item.study.proposal.question);
+        let step = 1;
+        for (const answer of ['Our UK fleet logs refrigerated trailer temperatures manually.',
+          'Manual checks take us two hours every day and cause missed temperature alerts.',
+          'We are willing to pay $500 per month for a paid pilot of refrigerated fleet temperature monitoring.']) {
+          const r = await api(path+'/response',{question,answer,consentGiven:true,step:++step});
+          if (step <= 3) check(r.adaptiveSource === 'gemini' && r.nextQuestion && r.nextQuestion !== question);
+          question = r.nextQuestion;
+        }
+        await api(path+'/complete',{organizationName:'Synthetic test fleet'});
+        mark('evaluation, judgment and withdrawal');
+        const reviewed = await decision(d.id);
+        check(reviewed.status === 'NEEDS REVIEW' && reviewed.acceptanceCriteria[0].status === 'PASS');
+        check((await api('decisions/'+d.id+'/judgment',{actionType:'approve',expectedVersionHash:reviewed.versionHash})).status === 'APPROVED');
+        const snapshot = (await api('monitor/graph')).snapshots[0];
+        check((await api(path+'/withdraw',{})).success);
+        check((await decision(d.id)).status === 'REVALIDATION');
+        report('synthetic consented interview, approval and regression');
+        return {workspaceId,decisionId:d.id,experiment:item.id,version:snapshot.version,hash:snapshot.hash};
+      }
       async function verify(saved) {
         if (founder) {
           const decisions = await api('decisions');
@@ -265,7 +338,7 @@ if (!env.MONGODB_URI || (!local && !env.GEMINI_API_KEY) || !/^fo_e2e_[a-f0-9]{24
     }
   });
 } else {
-  console.log('Mode:', local ? 'local deterministic' : multi ? 'live two founders' : 'live single founder');
+  console.log('Mode:', researchMode ? 'live research with synthetic interview' : local ? 'local deterministic' : multi ? 'live two founders' : 'live single founder');
   supervise().catch(err => {
     const blocked = [13, 18].includes(err.code) || err.name === 'MongoServerSelectionError';
     console.error(blocked ? 'BLOCKED' : 'FAIL', err instanceof VerificationFailure ? err.message : stage);
